@@ -55,6 +55,8 @@ Only the streamed-HTML relay closed one end of a response when the other went aw
 
 ### Fixed
 
+[11e2e59] — Opening a note on a new mark no longer flashes its number on the page before the note covers it.
+
 [bce4d5f] — A response the dev server drops partway through is cut short in the browser instead of left hanging, whatever it is.
 
 [bce4d5f] — A browser leaving a response early, such as an event stream on reload, closes the request to the dev server.
