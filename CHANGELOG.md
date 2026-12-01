@@ -13,6 +13,8 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-01
+
 A comment could only be about a whole element, so a note on three words of a paragraph reached the agent as a note on the paragraph, and the reviewer had to say in the comment which words they meant.
 
 Most of what an agent command cost was Node loading code it never ran. `tailr progress` and the rest imported the whole proxy, with http, https, tls and zlib behind it, and then spent another 13ms setting up `fetch` for one request to a server on the same machine. On the page, the overlay measured itself while its script was running, which made the browser lay out the whole page early and held DOMContentLoaded and load until it had. Its script was revalidated on every reload, and the proxy held each fixed-length page until its last byte before sending any of it.

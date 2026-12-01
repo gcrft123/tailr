@@ -2,7 +2,9 @@
 
 What each Tailr release changes for the people using it, newest first. Each section is the body of the matching [GitHub Release](https://github.com/gcrft123/tailr/releases), and its heading is that release's title. Every change, including the ones you wouldn't notice, is in [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased: Comment on selected text, plus faster agent commands and page loads
+## Unreleased
+
+## v1.6.0: Comment on selected text, plus faster agent commands and page loads
 
 You can now comment on a few words instead of a whole element. Select them the usual way, without holding the marking key, and press the Comment button that appears. The plugin and MCP server pick up the matching agent instructions when you update. If you set Tailr up with `tailr init`, run `npx -y @gcrft123/tailr init` again so your agent knows what to do with them.
 
