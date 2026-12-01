@@ -888,8 +888,14 @@
     var top = q.backward ? (above >= EDGE ? above : below) : (below + h <= innerHeight - EDGE ? below : above);
     var off = want === docLayer ? docLayer.getBoundingClientRect() : ZERO;
     b.style.transform = 'translate(' + px(left - off.left) + 'px,' + px(top - off.top) + 'px)';
-    if (!reduced) b.animate([{ opacity: 0, translate: '0 4px', scale: '.96' },
-      { opacity: 1, translate: '0 0', scale: '1' }], { duration: 140, easing: EASE });
+    // The rise is added to the transform that places it; on its own, the
+    // scale would scale that offset too and slide the button in from the
+    // page's corner. The fade is separate, because added to 1 it is no fade.
+    if (!reduced) {
+      b.animate([{ transform: 'translateY(4px) scale(.96)' }, { transform: 'translateY(0) scale(1)' }],
+        { duration: 140, easing: EASE, composite: 'add' });
+      b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: EASE });
+    }
   }
   function quoteSelected(q) {
     hideQuoteChip();
@@ -2060,6 +2066,11 @@
     composer = { el: c, mark: m, editing: !!editing, original: original,
                  returnFocus: returnFocus, commit: function () { commit(); } };
     renderMarks();
+    /* A new mark is drawn a moment before its composer exists, so its badge
+       is already on screen when this hides it. Fading it out from there
+       flashed the number the composer's header is about to show. */
+    var mn = nodes[m.id];
+    if (!editing && mn && mn.__badge.getAnimations) mn.__badge.getAnimations().forEach(function (a) { a.finish(); });
     var ta = c.querySelector('textarea');
     ta.value = m.comment || '';
     bindScrollbar(ta, c.querySelector('.c-sb'), c.querySelector('.c-sb-t'));
