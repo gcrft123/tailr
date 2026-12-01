@@ -91,7 +91,9 @@ const TOOLS = [
     description:
       'Lease the pending batch of marks and return it. Each mark has a ref (like "01"), a type ' +
       '(comment | remove | text | point), the route it was made on, a best-effort source ' +
-      'address, a CSS selector, the element\'s text, and the reviewer\'s comment. A "text" mark carries ' +
+      'address, a CSS selector, the element\'s text, and the reviewer\'s comment. A "comment" mark with quote ' +
+      'means the reviewer selected that text inside the element, and the comment is about those words. ' +
+      'A "text" mark carries ' +
       'before/after. A "point" mark carries page x/y instead of an element and means the reviewer marked a '  +
       'place rather than a thing — asking for something new there, or noting the spot; the comment says which. ' +
       'A mark with variations:n asks for n versions of that one change, built behind the switch ' +

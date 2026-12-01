@@ -136,7 +136,8 @@
             address: m.address, comment: m.comment, before: m.before, after: m.after,
             x: m.x, y: m.y, spot: m.spot, snippet: m.snippet, tag: m.tag, status: m.status,
             variations: m.variations, slider: m.slider, setId: m.setId, variantOf: m.variantOf,
-            variant: m.variant, sliderOf: m.sliderOf, value: m.value, label: m.label
+            variant: m.variant, sliderOf: m.sliderOf, value: m.value, label: m.label,
+            quote: m.quote, qoff: m.qoff
           };
         }),
         /* A variation set outlives the batch that asked for it: the agent
@@ -269,7 +270,7 @@
       if (!m.selector || m.status === 'served') return;
       // Not the page this mark was made on — nothing here says anything about it.
       if (m.route !== routeKey()) return;
-      if (m.el && m.el.isConnected) { m.misses = 0; return; }
+      if (m.el && m.el.isConnected) { m.misses = 0; recheckQuote(m); return; }
       var found = safeQuery(m.selector);
       if (found && sameElement(m, found)) {
         m.el = found; m.misses = 0;
@@ -648,8 +649,279 @@
   function markOn(el, type) {
     if (!el) return null;
     return S.marks.find(function (m) {
-      return m.type === type && m.status !== 'served' && m.el === el;
+      // A comment on some of an element's words is not a comment on the element.
+      return m.type === type && m.status !== 'served' && m.el === el && !m.quote;
     }) || null;
+  }
+
+  /* ── comments on selected text ─────────────────────────────
+     Selecting text is something a reviewer already does without thinking, and
+     it needs no key: selecting moves no focus and follows no link, so the app
+     is untouched by it. Once a selection settles, a small Comment button
+     offers itself beside it. Taking it makes an ordinary comment on the
+     element that owns those words, narrowed to them: the batch carries the
+     words as `quote`, and the page underlines them rather than outlining the
+     whole element.
+
+     The words are held as a Range while the page keeps the nodes, and found
+     again by their text when it doesn't — after a reload, or a re-render.
+     `qoff` is where they started in the element's text, which is what tells
+     two copies of the same phrase apart. */
+  var QUOTE_MAX = 2000;
+  var quoteChip = null;    // { el: button, q } while the button is offered
+  var selecting = false;   // a pointer is down and may be dragging out a selection
+  var offerT = null;
+  var QUOTE_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">' +
+    '<path d="M2.5 3.75A1.75 1.75 0 0 1 4.25 2h5.5a1.75 1.75 0 0 1 1.75 1.75v3.5A1.75 1.75 0 0 1 9.75 9H6.5L4 11.25V9h0A1.75 1.75 0 0 1 2.5 7.25Z" ' +
+    'stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+
+  function flat(t) { return String(t).replace(/\s+/g, ' ').trim(); }
+
+  /** The element's text, as one string, with the text node each part came from. */
+  function textMap(el) {
+    var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), parts = [], text = '', n;
+    while ((n = w.nextNode())) { parts.push({ node: n, at: text.length }); text += n.data; }
+    return { parts: parts, text: text };
+  }
+  function boundary(parts, i, end) {
+    for (var k = 0; k < parts.length; k++) {
+      var p = parts[k], len = p.node.data.length;
+      // An end that falls between two nodes belongs to the first, a start to the second.
+      if (end ? i <= p.at + len : i < p.at + len) return { node: p.node, off: i - p.at };
+    }
+    return null;
+  }
+  function findQuote(el, quote, off) {
+    var map = textMap(el);
+    var at = (typeof off === 'number' && map.text.substr(off, quote.length) === quote)
+      ? off : map.text.indexOf(quote);
+    if (at < 0) return null;
+    var a = boundary(map.parts, at, false), b = boundary(map.parts, at + quote.length, true);
+    if (!a || !b) return null;
+    var r = document.createRange();
+    r.setStart(a.node, a.off);
+    r.setEnd(b.node, b.off);
+    return r;
+  }
+  /** Where a quote mark's words are now, or null when the page no longer has them. */
+  function quoteRange(m) {
+    var r = m.range;
+    if (r && !r.collapsed && r.startContainer.isConnected && r.endContainer.isConnected) return r;
+    m.range = null;
+    if (!(m.el && m.el.isConnected) || m.rangeMiss === m.el) return null;
+    m.range = findQuote(m.el, m.quote, m.qoff);
+    // A miss is remembered against the element, so a page that has changed the
+    // words is not searched again every frame. Reconcile clears it.
+    m.rangeMiss = m.range ? null : m.el;
+    return m.range;
+  }
+  /* A range follows edits to its nodes, so one that is still connected can be
+     holding different words. Checked on reconcile's beat, not every frame. */
+  function recheckQuote(m) {
+    if (!m.quote) return;
+    if (m.range && m.range.toString() !== m.quote) m.range = null;
+    m.rangeMiss = null;
+    var has = !!quoteRange(m);
+    var n = nodes[m.id];
+    if (!n) return;
+    // Lines can re-wrap inside the same box; the next frame draws them again.
+    n.__w = null;
+    wake();
+    if (n.classList.contains('quote') !== has) renderMarks();
+  }
+
+  /** One rect per line of the range's text, in viewport pixels. */
+  function lineRects(r) {
+    var raw = [], root = r.commonAncestorContainer;
+    if (root.nodeType === 3) raw = Array.prototype.slice.call(r.getClientRects());
+    else {
+      var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+      while ((n = w.nextNode())) {
+        if (!r.intersectsNode(n) || !n.data.trim()) continue;
+        var sub = document.createRange();
+        sub.selectNodeContents(n);
+        if (n === r.startContainer) sub.setStart(n, r.startOffset);
+        if (n === r.endContainer) sub.setEnd(n, r.endOffset);
+        raw = raw.concat(Array.prototype.slice.call(sub.getClientRects()));
+      }
+    }
+    var lines = [];
+    raw.filter(function (x) { return x.width > 0.5 && x.height > 0.5; })
+      .sort(function (a, b) { return a.top - b.top || a.left - b.left; })
+      .forEach(function (x) {
+        var l = lines[lines.length - 1];
+        var overlap = l ? Math.min(l.bottom, x.bottom) - Math.max(l.top, x.top) : 0;
+        if (l && overlap > Math.min(l.bottom - l.top, x.height) / 2) {
+          l.left = Math.min(l.left, x.left); l.right = Math.max(l.right, x.right);
+          l.top = Math.min(l.top, x.top); l.bottom = Math.max(l.bottom, x.bottom);
+        } else lines.push({ left: x.left, right: x.right, top: x.top, bottom: x.bottom });
+      });
+    return lines;
+  }
+  /* The words are underlined, a halo-paired stroke under each line, and the
+     number sits where they start rather than at the corner of their box —
+     which, for words that begin mid-line, is somewhere they are not. It sits
+     clear above the first line: half over it, as an element's badge sits on
+     its corner, it would cover the first letters it labels. */
+  function drawQuote(n, o, box) {
+    var lines = n.__lines;
+    if (!lines) {
+      lines = n.__lines = document.createElement('div');
+      lines.className = 'qlines';
+      n.insertBefore(lines, n.firstChild);
+    }
+    var r = quoteRange(o);
+    var rects = r ? lineRects(r) : [];
+    var h = '';
+    rects.forEach(function (x) {
+      h += '<i style="transform:translate(' + px(x.left - box.left) + 'px,' + px(x.bottom - box.top) +
+        'px);width:' + px(x.right - x.left) + 'px"></i>';
+    });
+    if (lines.innerHTML !== h) lines.innerHTML = h;
+    var first = rects[0];
+    n.__badge.style.left = first ? px(first.left - box.left - 1) + 'px' : '';
+    n.__badge.style.top = first ? px(first.top - box.top - 15) + 'px' : '';
+  }
+
+  /* The range shrunk to the words in it. A triple-click selects a paragraph by
+     ending just past it, in its parent, and a double-click can take the space
+     after a word; either way the element that owns the words is the one the
+     words are in, not the one the selection happened to end in. */
+  function trimRange(r) {
+    var root = r.commonAncestorContainer, texts = [];
+    if (root.nodeType === 3) texts = [root];
+    else {
+      var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+      while ((n = w.nextNode())) if (r.intersectsNode(n)) texts.push(n);
+    }
+    var first = null, last = null;
+    texts.forEach(function (t) {
+      var a = t === r.startContainer ? r.startOffset : 0;
+      var b = t === r.endContainer ? r.endOffset : t.data.length;
+      var seg = t.data.slice(a, b), lead = seg.search(/\S/);
+      if (lead < 0) return;
+      if (!first) first = { node: t, off: a + lead };
+      last = { node: t, off: a + seg.replace(/\s+$/, '').length };
+    });
+    if (!first) return null;
+    var out = document.createRange();
+    out.setStart(first.node, first.off);
+    out.setEnd(last.node, last.off);
+    return out;
+  }
+
+  /* What the current selection would make a mark of, or null when it is not
+     something to offer a comment on. */
+  function selectionQuote() {
+    if (S.ending || S.armed || composer || textEdit) return null;
+    var sel = document.getSelection ? document.getSelection() : null;
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    // Text being typed is the app's, or Tailr's own.
+    var act = document.activeElement;
+    if (act && (isOurs(act) || act.tagName === 'INPUT' || act.tagName === 'TEXTAREA' ||
+        act.isContentEditable)) return null;
+    var r = trimRange(sel.getRangeAt(0));
+    if (!r) return null;
+    var text = r.toString();
+    if (text.length > QUOTE_MAX) return null;
+    var c = r.commonAncestorContainer;
+    var el = c.nodeType === 1 ? c : c.parentElement;
+    // A selection across the whole page is not a passage of it.
+    if (!el || el === document.body || el === document.documentElement || isOurs(el)) return null;
+    if (el.isContentEditable) return null;
+    var target = textHost(el) || el;
+    var pre = document.createRange();
+    pre.setStart(target, 0);
+    pre.setEnd(r.startContainer, r.startOffset);
+    var backward = false;
+    try {
+      backward = sel.anchorNode !== sel.focusNode
+        ? !!(sel.anchorNode.compareDocumentPosition(sel.focusNode) & Node.DOCUMENT_POSITION_PRECEDING)
+        : sel.focusOffset < sel.anchorOffset;
+    } catch (e) {}
+    return { el: target, text: text, offset: pre.toString().length, range: r, backward: backward };
+  }
+
+  function hideQuoteChip() {
+    clearTimeout(offerT); offerT = null;
+    if (!quoteChip) return;
+    quoteChip.el.remove();
+    quoteChip = null;
+  }
+  function offerSoon(ms) {
+    clearTimeout(offerT);
+    offerT = setTimeout(offerQuote, ms);
+  }
+  function offerQuote() {
+    offerT = null;
+    if (selecting || !drawn) return;
+    var q = selectionQuote();
+    if (!q) return hideQuoteChip();
+    // Already offered for these words: leave it where it is.
+    if (quoteChip && quoteChip.q.el === q.el && quoteChip.q.text === q.text &&
+        quoteChip.q.offset === q.offset) return;
+    hideQuoteChip();
+    var lines = lineRects(q.range);
+    if (!lines.length) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'qchip';
+    b.setAttribute('aria-label', 'Comment on the selected text');
+    b.innerHTML = QUOTE_ICON + '<span>Comment</span>';
+    // Pressing it must not first take the selection it is about to comment on.
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      quoteSelected(q);
+    });
+    var want = pinned(q.el) ? layer : docLayer;
+    want.appendChild(b);
+    quoteChip = { el: b, q: q };
+    // Centred on the end the reviewer let go of, and outside the selection on
+    // that side: below a selection dragged downward, above one dragged up, so
+    // it lands by the pointer and never over the words it is offering.
+    var first = lines[0], last = lines[lines.length - 1];
+    var x = q.backward ? first.left : last.right;
+    var w = b.offsetWidth || 96, h = b.offsetHeight || 28;
+    var left = Math.min(Math.max(EDGE, x - w / 2), innerWidth - EDGE - w);
+    var above = first.top - GAP - h, below = last.bottom + GAP;
+    var top = q.backward ? (above >= EDGE ? above : below) : (below + h <= innerHeight - EDGE ? below : above);
+    var off = want === docLayer ? docLayer.getBoundingClientRect() : ZERO;
+    b.style.transform = 'translate(' + px(left - off.left) + 'px,' + px(top - off.top) + 'px)';
+    // The rise is added to the transform that places it; on its own, the
+    // scale would scale that offset too and slide the button in from the
+    // page's corner. The fade is separate, because added to 1 it is no fade.
+    if (!reduced) {
+      b.animate([{ transform: 'translateY(4px) scale(.96)' }, { transform: 'translateY(0) scale(1)' }],
+        { duration: 140, easing: EASE, composite: 'add' });
+      b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: EASE });
+    }
+  }
+  function quoteSelected(q) {
+    hideQuoteChip();
+    try { document.getSelection().removeAllRanges(); } catch (e) {}
+    var existing = S.marks.find(function (m) {
+      return m.quote && m.status !== 'served' && m.el === q.el && m.quote === q.text && m.qoff === q.offset;
+    });
+    if (existing) return openComposer(existing, markRect(existing), true);
+    var m = addMark('comment', q.el, { quote: q.text, qoff: q.offset, range: q.range });
+    openComposer(m, markRect(m));
+  }
+  function onSelDown(e) {
+    if (e.button !== 0 || isOurs(e.target)) return;
+    selecting = true;
+    hideQuoteChip();
+  }
+  function onSelUp() {
+    if (!selecting) return;
+    selecting = false;
+    // The selection is final once the press that made it has let go.
+    offerSoon(0);
+  }
+  // Keyboard selection, a double-click on a word, and the selection going away.
+  function onSelChange() {
+    if (selecting) return;
+    offerSoon(120);
   }
 
   /* ── variations ────────────────────────────────────────────
@@ -960,11 +1232,14 @@
       }
       var cls = 'mark t-' + m.type + (m.status === 'served' ? ' served' : '') +
         (isPoint(m) ? ' point' : '') +
+        // Words found: the words are underlined. Not found, because the page
+        // has changed them since, and the mark falls back to its element.
+        (m.quote && quoteRange(m) ? ' quote' : '') +
         // the reference number is redundant while its own composer or inline
         // editor is open, where the number is already in the chrome
         (composer && composer.mark.id === m.id ? ' composing' : '') +
         (textEdit && textEdit.mark.id === m.id ? ' composing' : '');
-      if (n.className !== cls) n.className = cls;
+      if (n.className !== cls) { n.className = cls; n.__w = null; }
       var num = pad(m.n);
       if (n.__badge.textContent !== num) n.__badge.textContent = num;
       // A new mark is placed before it is painted. One already on the page is
@@ -1225,7 +1500,7 @@
      element gone, in the middle of the viewport. */
   function markRect(m) {
     if (isPoint(m)) return spotRect(m);
-    return (m.el && m.el.isConnected) ? m.el.getBoundingClientRect() : centerRect();
+    return rectOf(m) || centerRect();
   }
 
   /* ── following elements ────────────────────────────────────
@@ -1280,7 +1555,9 @@
      nothing on screen to hold it. */
   function rectOf(o) {
     if (isPoint(o)) return spotRect(o);
-    return (o.el && o.el.isConnected) ? o.el.getBoundingClientRect() : null;
+    if (!(o.el && o.el.isConnected)) return null;
+    var q = o.quote && quoteRange(o);
+    return q ? q.getBoundingClientRect() : o.el.getBoundingClientRect();
   }
   function px(v) { return Math.round(v * 100) / 100; }
 
@@ -1301,6 +1578,9 @@
     if (n.__w !== w || n.__h !== h) {
       n.__w = w; n.__h = h;
       n.style.width = w + 'px'; n.style.height = h + 'px';
+      // The lines are redrawn when the words' box changes; a re-wrap inside the
+      // same box waits for reconcile, which asks for this again.
+      if (o.quote) drawQuote(n, o, r);
       moved = true;
     }
     if (n.__pill && fitPill(n, r.left, r.top, w, h)) moved = true;
@@ -1707,6 +1987,8 @@
     if (on && S.cfg.tutorial) S.teach = true;
     else if (!on && !S.expanded) S.teach = false;
     if (on) {
+      // The key's gestures take over; the selection is offered again on release.
+      hideQuoteChip();
       // Placed by the next frame, in whichever layer its element needs, and
       // never from wherever it was the last time the key went down.
       resetHover();
@@ -1721,6 +2003,7 @@
       resetHover();
       S.hover = null;
       document.documentElement.removeAttribute('data-tailr-armed');
+      offerSoon(120);
     }
     renderIsland();
     observeLayout();
@@ -1753,6 +2036,7 @@
 
   function openComposer(m, anchorRect, editing) {
     unpress();
+    hideQuoteChip();
     closeTextEdit(true);
     closeComposer();
     // Editing is reopening: this mark was already made, and the reviewer has
@@ -1764,6 +2048,8 @@
       '<div class="c-head"><span class="c-badge">' + pad(m.n) + '</span>' +
       '<span class="c-kind">' + kindLabel(m.type) + '</span>' +
       (isPoint(m) ? '' : '<span class="c-addr">' + esc(m.address) + '</span>') + '</div>' +
+      // The words it is about, since the selection that showed them is gone.
+      (m.quote ? '<div class="c-quote">' + esc(flat(m.quote)) + '</div>' : '') +
       '<div class="c-ta"><textarea rows="2" placeholder="' + placeholderFor(m.type) + '"></textarea>' +
       '<div class="c-sb"><div class="c-sb-t"></div></div></div>' +
       '<div class="c-foot">' +
@@ -1780,6 +2066,11 @@
     composer = { el: c, mark: m, editing: !!editing, original: original,
                  returnFocus: returnFocus, commit: function () { commit(); } };
     renderMarks();
+    /* A new mark is drawn a moment before its composer exists, so its badge
+       is already on screen when this hides it. Fading it out from there
+       flashed the number the composer's header is about to show. */
+    var mn = nodes[m.id];
+    if (!editing && mn && mn.__badge.getAnimations) mn.__badge.getAnimations().forEach(function (a) { a.finish(); });
     var ta = c.querySelector('textarea');
     ta.value = m.comment || '';
     bindScrollbar(ta, c.querySelector('.c-sb'), c.querySelector('.c-sb-t'));
@@ -1987,6 +2278,7 @@
     // second editor stacked on the first.
     if (textEdit && textEdit.mark.el === el) return;
     unpress();
+    hideQuoteChip();
     closeTextEdit(false);
     closeComposer();
 
@@ -2510,7 +2802,9 @@
     rows.forEach(function (r) {
       h += '<div class="t-row"><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>';
     });
-    h += '</dl>';
+    // The one gesture that needs no key, so it is listed apart from the ones that do.
+    h += '</dl><div class="t-when t-also">Without it</div><dl class="t-key">' +
+      '<div class="t-row"><dt>Select text</dt><dd>Comment on those words</dd></div></dl>';
     return h + '</div>';
   }
 
@@ -2644,6 +2938,9 @@
      other reason. */
   function rowHtml(m, hidden) {
     var text = m.type === 'text' ? '“' + esc(m.before) + '” → “' + esc(m.after) + '”' : esc(m.comment || m.snippet);
+    // The words a comment is about lead it, set apart the way the composer sets them.
+    var quote = m.quote ? '<q>' + esc(flat(m.quote)) + '</q>' : '';
+    var title = (m.quote ? '“' + esc(flat(m.quote)) + '” ' : '') + text;
     // The on-page badge is deliberately small so it never covers what it labels,
     // which leaves it under the minimum target size. The row is its equivalent —
     // and the only route to editing a mark without a pointer.
@@ -2666,7 +2963,7 @@
       '<span class="li-k">' + kindLabel(m.type) + '</span>' +
       // A spot's address is its route, which the header above already names.
       '<span class="li-a">' + (isPoint(m) ? '' : esc(m.address)) + '</span>' +
-      '<span class="li-c" title="' + text.replace(/"/g, '&quot;') + '">' + text + '</span>' +
+      '<span class="li-c" title="' + title.replace(/"/g, '&quot;') + '">' + quote + text + '</span>' +
       (flags ? '<span class="li-f">' + flags + '</span>' : '') +
       '<button class="li-x" data-act="drop" data-id="' + m.id +
       '" aria-label="Remove mark ' + pad(m.n) + '">×</button></div>';
@@ -2702,7 +2999,8 @@
           variations: m.variations > 1 ? m.variations : undefined,
           slider: m.slider || undefined,
           variantOf: m.variantOf, variant: m.variant, label: m.label,
-          sliderOf: m.sliderOf, value: m.value };
+          sliderOf: m.sliderOf, value: m.value,
+          quote: m.quote ? flat(m.quote) : undefined };
       })
     };
   }
@@ -2881,7 +3179,8 @@
     // exception: it answers Escape by putting the text back, and one press
     // should not also drop the mode the reviewer was editing from.
     if (e.key === 'Escape' && !(into && into.closest('[data-tailr-editing]'))) {
-      if (composer) {
+      if (quoteChip) hideQuoteChip();
+      else if (composer) {
         if (composer.editing) composer.mark.comment = composer.original;
         else discard(composer.mark);
         closeComposer();
@@ -3225,6 +3524,12 @@
   document.addEventListener('auxclick', onAux, true);
   document.addEventListener('click', onClick, true);
   document.addEventListener('dblclick', onDbl, true);
+  document.addEventListener('mousedown', onSelDown, true);
+  document.addEventListener('mouseup', onSelUp, true);
+  document.addEventListener('pointerup', onSelUp, true);
+  document.addEventListener('pointercancel', onSelUp, true);
+  document.addEventListener('selectionchange', onSelChange);
+  addEventListener('resize', hideQuoteChip);
   addEventListener('blur', function () { keyHeld = false; if (!S.latched) arm(false); });
 
   /* ── public ────────────────────────────────────────────── */
@@ -3353,6 +3658,13 @@
       document.removeEventListener('auxclick', onAux, true);
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('dblclick', onDbl, true);
+      document.removeEventListener('mousedown', onSelDown, true);
+      document.removeEventListener('mouseup', onSelUp, true);
+      document.removeEventListener('pointerup', onSelUp, true);
+      document.removeEventListener('pointercancel', onSelUp, true);
+      document.removeEventListener('selectionchange', onSelChange);
+      removeEventListener('resize', hideQuoteChip);
+      hideQuoteChip();
       document.documentElement.removeAttribute('data-tailr-armed');
       S.sets.forEach(function (s) { document.documentElement.removeAttribute(varAttr(s.ref)); });
       S.slides.forEach(function (s) { document.documentElement.removeAttribute(slideAttr(s.ref)); });
@@ -3447,6 +3759,22 @@
   background:#0B0B0C;box-shadow:0 0 0 2px rgba(255, 255, 255, 0.92)}
 .mark.point .badge{left:10px;top:-8px}
 .mark.composing .badge{opacity:0}
+/* A comment on some of an element's words underlines them instead of outlining
+   the element: the halo pair as a stroke under each line. */
+.mark.quote .ring{display:none}
+.mark.served .qlines i{background:rgba(11, 11, 12, 0.28);box-shadow:0 0 0 1px rgba(255, 255, 255, 0.5)}
+.qlines{position:absolute;top:0;left:0;width:0;height:0}
+.mark:not(.quote) .qlines{display:none}
+.qlines i{position:absolute;top:0;left:0;display:block;height:2px;border-radius:1px;background:#0B0B0C;
+  box-shadow:0 0 0 1px rgba(255, 255, 255, 0.92)}
+/* offered beside a selection: comment on those words */
+.qchip{position:absolute;top:0;left:0;pointer-events:auto;display:flex;align-items:center;gap:5px;
+  height:28px;padding:0 11px 0 9px;background:#0B0B0C;color:#fff;font-size:12px;font-weight:650;
+  border-radius:999px;white-space:nowrap;
+  box-shadow:0 10px 34px rgba(0, 0, 0, 0.34),0 0 0 1px rgba(255, 255, 255, 0.10)}
+.qchip:hover{background:#1A1B1E}
+.qchip:active{scale:.97}
+.qchip svg{display:block;flex:none}
 .pindot{position:absolute;top:0;left:0;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;
   background:#0B0B0C;box-shadow:0 0 0 2px rgba(255, 255, 255, 0.92);pointer-events:none}
 
@@ -3568,6 +3896,9 @@
 .c-kind{font-size:11px;font-weight:650;letter-spacing:-.005em}
 .c-addr{margin-left:auto;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:10.5px;
   color:rgba(255, 255, 255, 0.56);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-quote{margin:-2px 0 8px;padding-left:8px;border-left:2px solid rgba(255, 255, 255, 0.28);
+  color:rgba(255, 255, 255, 0.56);font-size:12px;line-height:1.4;overflow-wrap:break-word;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;unicode-bidi:plaintext}
 .c-ta{position:relative}
 .composer textarea{display:block;width:100%;background:rgba(255, 255, 255, 0.06);border:none;outline:none;
   color:#fff;border-radius:6px;padding:8px 14px 8px 8px;font-size:12.5px;line-height:1.45;resize:none;
@@ -3679,6 +4010,7 @@ button.ghost:hover{color:#fff}
 .t-when{font-size:11px;font-weight:650;color:rgba(255, 255, 255, 0.56);margin-bottom:6px}
 .t-when:first-child{margin-top:6px}
 .t-key{margin:0}
+.t-when.t-also{margin-top:10px}
 .t-row{display:flex;align-items:baseline;gap:10px;padding:4px 0;min-width:0}
 .t-row dt{flex:0 0 96px;font-size:11.5px;font-weight:650;color:rgba(255, 255, 255, 0.56);
   white-space:nowrap}
@@ -3727,6 +4059,7 @@ button.ghost:hover{color:#fff}
 .li-a{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:10.5px;color:rgba(255, 255, 255, 0.56);
   width:118px;flex:0 1 118px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .li-c{font-size:12.5px;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li-c q{color:rgba(255, 255, 255, 0.56);margin-right:5px}
 /* Off screen, so there is no badge on the page for this number to match: it is
    drawn hollow instead of filled. Dimmed, never coloured — the mark is intact,
    it just has nowhere to point. */

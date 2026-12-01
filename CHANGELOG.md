@@ -13,6 +13,8 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
+A comment could only be about a whole element, so a note on three words of a paragraph reached the agent as a note on the paragraph, and the reviewer had to say in the comment which words they meant.
+
 Most of what an agent command cost was Node loading code it never ran. `tailr progress` and the rest imported the whole proxy, with http, https, tls and zlib behind it, and then spent another 13ms setting up `fetch` for one request to a server on the same machine. On the page, the overlay measured itself while its script was running, which made the browser lay out the whole page early and held DOMContentLoaded and load until it had. Its script was revalidated on every reload, and the proxy held each fixed-length page until its last byte before sending any of it.
 
 Measured with the new `scripts/bench.js` against 1.5.0 on an M2 Max, the run is 1.36 times faster overall. An agent command takes 33ms instead of 52ms, and starting the MCP server and answering one call takes 33ms instead of 52ms. A page of 400 cards loads through Tailr in 10.8ms instead of 17.1ms, against 9ms without it. HTML goes through the proxy 24% faster with a length, 19% faster gzipped and 67% faster streamed, and overlay revalidations 33% faster. Other assets go through as fast as before; most of their cost is the socket writes themselves.
@@ -20,6 +22,12 @@ Measured with the new `scripts/bench.js` against 1.5.0 on an M2 Max, the run is 
 Only the streamed-HTML relay closed one end of a response when the other went away. A dev server that dropped a script, stylesheet or compressed page partway through left the browser waiting for the rest of it, and every reload left behind the hot-reload event stream that esbuild and webpack-hot-middleware open on each page load, held open at the dev server until the session ended.
 
 ### New
+
+[02bd267] — Selecting text without the marking key offers a Comment button beside the selection, and the comment it makes carries the selected words to the agent as `quote`.
+
+[02bd267] — The selected words are underlined on the page instead of their element outlined, and are found again after a reload.
+
+[02bd267] — The agent rules, `tailr_pull` and the gesture key explain commenting on selected text.
 
 [eb1c13f] — `node scripts/bench.js` times assets, HTML and the overlay through the proxy, an agent command, an MCP round trip and a page load in headless Chrome, and compares two runs with `--save` and `--base`.
 
@@ -46,6 +54,8 @@ Only the streamed-HTML relay closed one end of a response when the other went aw
 [88f7f48] — HTML with a content-length is passed on as it arrives, held only until the overlay's tag is in, and still goes out with a content-length.
 
 ### Fixed
+
+[11e2e59] — Opening a note on a new mark no longer flashes its number on the page before the note covers it.
 
 [bce4d5f] — A response the dev server drops partway through is cut short in the browser instead of left hanging, whatever it is.
 

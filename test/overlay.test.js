@@ -465,3 +465,135 @@ test('one press is one note, however long opening the note took', needsDom, asyn
   o.compose('Group these by month');
   assert.equal(o.payload().marks[0].ref, '01');
 });
+
+/* Selecting text needs no key, so the button it offers is the only thing that
+   turns a selection into a mark. What reaches the agent is an ordinary comment
+   on the element that owns the words, with the words themselves as `quote`. */
+const PROSE = `<!doctype html><html><body>
+  <main>
+    <p id="terms">Pay within <b>thirty</b> days of the invoice date, or the invoice date plus ten.</p>
+    <input id="search" value="overdue invoices">
+  </main>
+</body></html>`;
+
+test('a comment on selected text carries the words it is about', needsDom, async (t) => {
+  const o = await mountOverlay({ html: PROSE });
+  t.after(() => o.destroy());
+
+  // "thirty days" — across the bold word and the text after it.
+  await o.select('#terms', 11, 22);
+  const chip = o.chip();
+  assert.ok(chip, 'letting go of a selection offers a comment on it');
+  assert.equal(chip.getAttribute('aria-label'), 'Comment on the selected text');
+  assert.equal(o.state.marks.length, 0, 'offering is not marking');
+
+  chip.dispatchEvent(new o.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.equal(o.chip(), null, 'the button goes once it is taken');
+  assert.equal(o.window.getSelection().rangeCount, 0, 'and so does the selection, which the underline replaces');
+  const quote = o.shadow().querySelector('.composer .c-quote');
+  assert.equal(quote && quote.textContent, 'thirty days', 'the note shows the words it is about');
+
+  o.compose('Say 30 days');
+  const m = o.payload().marks[0];
+  assert.equal(m.type, 'comment', 'to the agent it is a comment like any other');
+  assert.equal(m.selector, '#terms', 'on the element that owns the words, not the bold one inside it');
+  assert.equal(m.quote, 'thirty days');
+  assert.equal(m.comment, 'Say 30 days');
+  assert.ok(o.shadow().querySelector('.mark.quote'), 'the words are underlined rather than the element outlined');
+
+  // Same words again: the note on them reopens rather than a second stacking up.
+  await o.select('#terms', 11, 22);
+  o.chip().dispatchEvent(new o.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.equal(o.state.marks.length, 1);
+  assert.equal(o.shadow().querySelector('.composer textarea').value, 'Say 30 days');
+  o.compose('Say 30 days, in digits');
+
+  // A key-held click on the same paragraph is about the paragraph, which is a
+  // different thing to say than something about three of its words.
+  await o.comment('#terms');
+  assert.equal(o.shadow().querySelector('.composer .c-quote'), null);
+  o.compose('Tighten this up');
+  assert.deepEqual(o.payload().marks.map((x) => x.quote), ['thirty days', undefined]);
+});
+
+/* Chrome selects a paragraph on a triple-click by ending the range just past
+   it, in its parent. The comment is still about the paragraph's words. */
+test('a whole paragraph selected is a comment on the paragraph, not what holds it', needsDom, async (t) => {
+  const o = await mountOverlay({ html: PROSE });
+  t.after(() => o.destroy());
+  const p = o.at('#terms');
+  const r = o.document.createRange();
+  r.setStart(p.firstChild, 0);
+  r.setEnd(p.parentNode, [...p.parentNode.childNodes].indexOf(p) + 2);   // past the whitespace after it
+  o.mouse('mousedown', p, { altKey: false });
+  o.window.getSelection().removeAllRanges();
+  o.window.getSelection().addRange(r);
+  o.mouse('mouseup', p, { altKey: false });
+  await delay(150);
+  o.chip().dispatchEvent(new o.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  o.compose('Shorter');
+  const m = o.payload().marks[0];
+  assert.equal(m.selector, '#terms');
+  assert.equal(m.quote, p.textContent.trim(), 'the words, without the whitespace the selection ran into');
+});
+
+test('a comment on selected text finds its own words again after a reload', needsDom, async (t) => {
+  const o = await mountOverlay({ html: PROSE });
+  t.after(() => o.destroy());
+
+  // The second "invoice date" of two, so finding the first would be wrong.
+  const text = o.at('#terms').textContent;
+  const second = text.lastIndexOf('invoice date');
+  await o.select('#terms', second, second + 'invoice date'.length);
+  o.chip().dispatchEvent(new o.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  o.compose('Which date is this?');
+
+  await o.reload();
+  const [m] = o.state.marks;
+  assert.equal(m.quote, 'invoice date');
+  assert.equal(o.payload().marks[0].quote, 'invoice date');
+  assert.ok(o.shadow().querySelector('.mark.quote'), 'underlined again on the reloaded page');
+  const at = o.document.createRange();
+  at.setStart(o.at('#terms'), 0);
+  at.setEnd(m.range.startContainer, m.range.startOffset);
+  assert.equal(at.toString().length, second, 'on the copy that was selected, not the first one');
+
+  // Words the page no longer has: the mark falls back to its element.
+  o.at('#terms').textContent = 'Pay within 30 days.';
+  o.tailr.state.marks[0].range = null;
+  await new Promise((r) => setTimeout(r, 800));
+  assert.ok(o.shadow().querySelector('.mark:not(.quote)'), 'outlined as an element once its words are gone');
+  assert.equal(o.payload().marks[0].quote, 'invoice date', 'and the agent is still told which words were meant');
+});
+
+test('selecting nothing worth a comment offers nothing', needsDom, async (t) => {
+  const o = await mountOverlay({ html: PROSE });
+  t.after(() => o.destroy());
+
+  // Whitespace.
+  await o.select('#terms', 10, 11);
+  assert.equal(o.chip(), null, 'a space is not words');
+
+  // Text in a field is being typed, and the field is the app's.
+  const input = o.at('#search');
+  input.focus();
+  input.setSelectionRange(0, 7);
+  await o.select('#terms', 0, 3);
+  assert.equal(o.chip(), null, 'nothing while the caret is in a field');
+  input.blur();
+
+  // Escape takes the offer back and leaves the selection alone.
+  await o.select('#terms', 0, 3);
+  assert.ok(o.chip());
+  o.document.dispatchEvent(new o.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(o.chip(), null);
+  assert.equal(o.window.getSelection().toString(), 'Pay');
+
+  // Holding the key hands the page to its gestures.
+  await o.select('#terms', 0, 3);
+  o.document.dispatchEvent(new o.window.KeyboardEvent('keydown', { key: 'Alt', altKey: true, bubbles: true }));
+  assert.equal(o.chip(), null, 'gone while the key is held');
+  o.document.dispatchEvent(new o.window.KeyboardEvent('keyup', { key: 'Alt', bubbles: true }));
+  await delay(200);
+  assert.ok(o.chip(), 'and back on release, for the selection still there');
+});

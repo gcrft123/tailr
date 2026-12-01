@@ -52,7 +52,9 @@ Each mark carries a `ref` ("01"), a `type`, the `route` it was made on, a
 best-effort source `address`, a CSS `selector`, the element's text, and the
 reviewer's `comment`.
 
-- `comment` — change that element as described
+- `comment` — change that element as described. If it carries `quote`, the
+  reviewer selected those words inside the element, and the comment is about
+  them rather than the whole element.
 - `remove` — delete that element
 - `text` — carries `before`/`after`; change the text to `after`
 - `point` — carries page `x`/`y` instead of an element. The reviewer marked a

@@ -54,6 +54,8 @@ While Alt is held:
 - **Shift-click** marks a spot rather than an element. Holding Alt+Shift switches the hover model from element-picking to location-picking: a dot follows the cursor and can be dropped anywhere on screen. Whether the reviewer wants something new there or is simply noting the place is carried by what they write, not by which gesture they used — they are one operation.
 - **Middle-click** is an unlisted alias for the same mark, for anyone who has a middle button. It is never taught, because Shift-click already reaches every pointing device.
 
+**Selecting text needs no Alt.** Selecting moves no focus and follows no link, so the application is already inert to it. When a selection settles, a Comment button appears beside it; taking it opens a comment on the element that owns the words, narrowed to them. The batch carries the words as `quote`. Selections inside the application's own fields, and selections across the whole page, offer nothing.
+
 There is no multi-selection. Each mark addresses one element or one point.
 
 Entering a mark state is Alt-gated; being in one is not. Once a comment composer or an inline text edit is open, the user releases Alt and types normally.

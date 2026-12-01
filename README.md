@@ -239,6 +239,11 @@ Hold **Alt** to arm — **⌥ Option** on a Mac, or whichever key you have set u
 | Shift-click | Mark a spot rather than an element — to ask for something new there, or to note the place. Middle-click does the same, if you have one |
 | H | Hide or show every mark, version pill and slider, so you can see the page they cover |
 
+To comment on a few words rather than a whole element, select them the
+ordinary way, without the key. A **Comment** button appears beside the
+selection. The words stay underlined on the page, and the agent gets them as
+the mark's `quote`.
+
 Release the key and you can control the application again. Double-tap it to latch
 markup on for keyboard use. Marks persist in the browser across reloads, span
 routes, and survive the reload after the agent has worked.
@@ -407,8 +412,9 @@ tailr fail "reason"   # it returned incomplete
 }
 ```
 
-`type` is one of `comment`, `remove`, `text`, `point`, `choice`. A `text` mark
-carries `before` and `after`. A `point` mark carries page coordinates `x`/`y`
+`type` is one of `comment`, `remove`, `text`, `point`, `choice`. A `comment`
+mark made from selected text carries `quote`, the words the reviewer selected
+inside the element. A `text` mark carries `before` and `after`. A `point` mark carries page coordinates `x`/`y`
 instead of an element, and its comment says whether the reviewer wants something
 new there or is noting the spot. A mark whose element was not on screen when the
 batch was sent looks like every other one, because in the source it is one.

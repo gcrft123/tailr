@@ -81,6 +81,12 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
   window.Element.prototype.animate = function () {
     return { cancel() {}, finish() {}, onfinish: null, finished: Promise.resolve() };
   };
+  /* No layout, so a Range has no boxes either — jsdom leaves both methods out.
+     A selection with no boxes is one the overlay cannot place a button beside,
+     and it offers nothing for it, so every range here is given one line. */
+  const LINE = { left: 10, top: 40, right: 80, bottom: 56, width: 70, height: 16, x: 10, y: 40 };
+  window.Range.prototype.getClientRects = function () { return [LINE]; };
+  window.Range.prototype.getBoundingClientRect = function () { return LINE; };
 
   /* The overlay defers mount() to DOMContentLoaded, so it is loaded into a
      document that has finished parsing — then mount() runs on the spot. */
@@ -170,6 +176,30 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
       mouse('click', sel);
       await delay(300);
     },
+
+    /** Select text the ordinary way, without the key: press, drag, let go.
+        `from` and `to` are offsets into the element's text. */
+    async select(sel, from, to) {
+      const el = at(sel);
+      const w = doc.createTreeWalker(el, window.NodeFilter.SHOW_TEXT);
+      const r = doc.createRange();
+      let n, seen = 0;
+      while ((n = w.nextNode())) {
+        const len = n.data.length;
+        if (from >= seen && from < seen + len) r.setStart(n, from - seen);
+        if (to > seen && to <= seen + len) r.setEnd(n, to - seen);
+        seen += len;
+      }
+      mouse('mousedown', el, { altKey: false });
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      mouse('mouseup', el, { altKey: false });
+      await delay(150);
+    },
+
+    /** The button offered beside a selection, if there is one. */
+    chip: () => shadow().querySelector('.qchip'),
 
     /** Answer whatever composer is open, the way Add does. */
     compose(text, { versions = 1, slider = false } = {}) {
