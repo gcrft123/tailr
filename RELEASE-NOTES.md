@@ -2,9 +2,15 @@
 
 What each Tailr release changes for the people using it, newest first. Each section is the body of the matching [GitHub Release](https://github.com/gcrft123/tailr/releases), and its heading is that release's title. Every change, including the ones you wouldn't notice, is in [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased: Faster agent commands and page loads
+## Unreleased: Comment on selected text, plus faster agent commands and page loads
+
+You can now comment on a few words instead of a whole element. Select them the usual way, without holding the marking key, and press the Comment button that appears. The plugin and MCP server pick up the matching agent instructions when you update. If you set Tailr up with `tailr init`, run `npx -y @gcrft123/tailr init` again so your agent knows what to do with them.
 
 The commands your agent runs while it works through a batch start about a third faster, and pages load faster through Tailr. On a test page of 400 cards, Tailr's cost to the page load fell from about 8ms to about 2ms.
+
+### New
+
+* Select text on the page and press Comment to leave a note on just those words. They stay underlined, and your agent is told exactly which words you meant.
 
 ### Changed
 
