@@ -13,6 +13,12 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+[8544f1f] — The `start` skill tells the agent to run the dev server in the background with the longest timeout its client allows (`run_in_background: true` with `timeout: 86400000` in Claude Code), and to check and restart the dev server first when the reviewer says the page stopped loading.
+
+[8544f1f] — When an app or framework that checks a request's `Origin` (Next.js server actions, Django's CSRF check, or the app's own) rejects form posts or actions through the proxy, the `start` skill tells the agent to add the review URL to its dev-only allowed origins and tell the reviewer.
+
 ## [1.6.0] — 2026-12-01
 
 A comment could only be about a whole element, so a note on three words of a paragraph reached the agent as a note on the paragraph, and the reviewer had to say in the comment which words they meant.
