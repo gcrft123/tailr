@@ -19,6 +19,12 @@ server runs — check `package.json` scripts, the framework's default port, or
 whatever is already listening — and start it if it is not up. Ask only if you
 genuinely cannot determine it.
 
+If you start it, run it in the background with the longest timeout your harness
+allows (in Claude Code, `run_in_background: true` with `timeout: 86400000`), so
+it outlives the review. A short default timeout kills it mid-session and the
+reviewer sees Tailr's overlay over a page that never loads. When the reviewer
+says the page stopped loading, check the dev server first and restart it.
+
 ## 2. Start Tailr against it
 
 Use Tailr's own detach — do **not** background the command with `&`, and do not
@@ -33,6 +39,12 @@ modified, and hot reload keeps working.
 
 If it reports a session is already up, use the URL it names rather than
 starting a second one.
+
+The proxy passes the browser's `Origin` through unchanged, so an app or
+framework that checks it (Next.js server actions, Django's CSRF check, or the
+app's own) can reject form posts and actions. Add the review URL to its allowed
+origins for development only, in the form that setting takes (`localhost:4100`
+for Next.js, `http://localhost:4100` for Django), and tell the reviewer you did.
 
 ## 3. Hand over the URL and start watching
 
