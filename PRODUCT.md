@@ -118,7 +118,7 @@ A comment on an element, or on a spot, can ask for **up to four versions of the 
 
 ## Brand Commitments
 
-- **Name:** Tailr. No logo, wordmark, or existing identity assets exist yet.
+- **Name:** Tailr. The mark is `site/tailr-mark.svg` and the favicon is `site/favicon.svg`.
 - The user has stated one binding constraint on the interface: it should be modern, as minimalist as possible, and use fluid animations.
 - Voice and tone are undecided.
 
