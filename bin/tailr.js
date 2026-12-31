@@ -28,7 +28,7 @@ import { readSession, writeSession, clearSession, isAlive } from '../src/server/
 import { waitForBatch } from '../src/server/watch.js';
 import { applyConfig, configFile, describeConfig, modifierLabel, parseSettings, readConfig } from '../src/server/config.js';
 import { normalizeTarget } from '../src/server/target.js';
-import { afterClosing, drift, resolve as resolveNotify } from '../src/server/notify.js';
+import { afterClosing, drift, refusal, resolve as resolveNotify } from '../src/server/notify.js';
 import { call as request } from '../src/server/local.js';
 
 const argv = process.argv.slice(2);
@@ -374,7 +374,7 @@ async function agent(cmd, rest) {
      to do next and so does `wait`; these used to say nothing, which left the
      step that looks most like an ending as the only one with no way on. */
   function finish(r, closing = false) {
-    if (!r.ok) { process.stderr.write(`\n  ${r.data.error || 'Request failed.'}\n\n`); process.exit(1); }
+    if (!r.ok) { process.stderr.write(`\n  ${refusal(r.data) || 'Request failed.'}\n\n`); process.exit(1); }
     process.stdout.write(JSON.stringify(r.data, null, 2) + '\n');
     if (closing) process.stderr.write(`\n  ${afterClosing(r.data)}\n\n`);
   }

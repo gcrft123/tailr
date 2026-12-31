@@ -83,6 +83,12 @@ export function afterClosing(state = {}, via = 'cli') {
     `if you stop without it, the reviewer's next Send reaches nobody. Then end your turn on ${REPLY}`;
 }
 
+/** What a refused command says. An agent whose batch the reviewer took back has
+ *  nothing left to close, so this is where it hears that it still has to wait. */
+export function refusal(data = {}, via = 'cli') {
+  return data.recalled ? `${data.error}\n  ${afterClosing(data, via)}` : data.error;
+}
+
 /** The agent Tailr can see it was started from, if it is one we can wake.
  *  Codex exports its thread id into every command the agent runs, which is the
  *  same id `codex queue --thread` takes — so a session the agent started knows

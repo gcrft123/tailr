@@ -12,9 +12,9 @@
  * rest of the suite: `available` is false there and the overlay tests skip,
  * loudly in CI, where skipping would mean nobody is running them at all.
  */
-import { readFileSync } from 'node:fs';
+import { overlaySource } from '../src/server/overlay.js';
 
-const SOURCE = readFileSync(new URL('../src/overlay/tailr.js', import.meta.url), 'utf8');
+const SOURCE = overlaySource();
 
 let JSDOM = null;
 try {
@@ -49,7 +49,7 @@ const PAGE = `<!doctype html><html><head><title>Northwind</title></head><body>
  * records batches instead of sending them.
  */
 export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/',
-                                    tutorial = false } = {}) {
+                                    tutorial = false, before } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
   const doc = window.document;
@@ -94,6 +94,8 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
     if (doc.readyState === 'complete') done();
     else window.addEventListener('load', done, { once: true });
   });
+  // A test's chance to set the browser up before there is an overlay in it.
+  if (before) before(window);
   const sent = [];
   const exits = [];
   const taught = [];
@@ -112,6 +114,7 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
     tailr = window.__tailr;
     tailr.transport = {
       send: (batch) => { sent.push(plain(batch)); },
+      cancel: () => {},
       exit: () => { exits.push(Date.now()); },
       tutorialDone: () => { taught.push(Date.now()); }
     };
@@ -144,8 +147,18 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
     return e;
   }
 
+  /** A key going down or up, where the page's focus is unless told otherwise. */
+  function key(type, k, init = {}, target = doc.activeElement || doc.body) {
+    const e = new window.KeyboardEvent(type, {
+      key: k, code: /^[a-z]$/i.test(k) ? 'Key' + k.toUpperCase() : k,
+      bubbles: true, cancelable: true, composed: true, ...init
+    });
+    target.dispatchEvent(e);
+    return e;
+  }
+
   return {
-    window, document: doc, sent, exits, taught, at, shadow, mouse,
+    window, document: doc, sent, exits, taught, at, shadow, mouse, key, frame,
     get tailr() { return tailr; },
     get state() { return tailr.state; },
 
@@ -195,7 +208,30 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
       s.removeAllRanges();
       s.addRange(r);
       mouse('mouseup', el, { altKey: false });
-      await delay(150);
+      // The button is offered 120ms after the selection settles, or not at all.
+      for (let i = 0; i < 12 && !shadow().querySelector('.qchip'); i++) await delay(25);
+    },
+
+    /** Rest the pointer on an element, with the key held or the mode latched.
+        jsdom cannot hit-test, so what is under the pointer is said outright. */
+    async hover(sel, opts = {}) {
+      const el = at(sel);
+      doc.elementFromPoint = () => el;
+      mouse('mousemove', el, opts);
+      await frame(); await frame();
+    },
+
+    /** Double-tap the key, which keeps the mode on without holding it. */
+    latch() {
+      const was = { altKey: true };
+      key('keydown', 'Alt', was); key('keyup', 'Alt'); key('keydown', 'Alt', was); key('keyup', 'Alt');
+    },
+
+    /** Point at a pill of the island, which opens it. */
+    async open(pill = 'batch') {
+      shadow().querySelector(`[data-pill="${pill}"]`)
+        .dispatchEvent(new window.MouseEvent('pointerenter', { bubbles: false }));
+      await frame();
     },
 
     /** The button offered beside a selection, if there is one. */

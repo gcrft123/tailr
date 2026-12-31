@@ -2,7 +2,30 @@
 
 What each Tailr release changes for the people using it, newest first. Each section is the body of the matching [GitHub Release](https://github.com/gcrft123/tailr/releases), and its heading is that release's title. Every change, including the ones you wouldn't notice, is in [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased
+## Unreleased: Cancel, Re-send and End session do what they say, and Tailr works on more apps
+
+This release fixes 23 bugs. The biggest were in finishing a batch: Cancel left the run open for your agent, so your next batch was refused, and Re-send cleared the marks that failed without sending them. Tailr also appears and looks right on more apps, including ones with a strict content security policy.
+
+If you update Tailr while a session is running, restart Tailr afterward. A session started by an older version can't load the new overlay.
+
+### Changed
+
+* Your agent keeps the dev server running for as long as its client allows, and checks it first when you say the page stopped loading.
+* If your app rejects forms or actions sent through Tailr's address, your agent adds that address to the app's allowed origins for development and tells you.
+
+### Fixed
+
+* Tailr keeps its look on apps whose content security policy blocks inline styles, and on pages with sweeping CSS rules that used to change its spacing or opacity.
+* Tailr shows up on apps that replace the whole page as they start.
+* Pressing Enter on End session, Hide marks or a mark's × does what the button says instead of sending your batch.
+* Re-send sends the marks that didn't go through.
+* Cancel ends the run for your agent too, so you can send another batch right away.
+* If the connection drops while your agent finishes, the page catches up when it's back.
+* Ending a session right after a batch finishes asks your agent to take out the versions and sliders you didn't choose.
+* Opening another mark or following a link in your app keeps the note you were writing.
+* Leaving a text edit without changing anything keeps bold words, links and icons.
+* With marking latched on, browser shortcuts like Cmd+R work, and clicking marks the element you reached with the arrow keys.
+* Other: the island no longer sticks to the pointer, a slider's number isn't overwritten while you type it, resetting a slider updates the list, and marks hold still on headers that become fixed.
 
 ## v1.6.0: Comment on selected text, plus faster agent commands and page loads
 

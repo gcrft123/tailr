@@ -21,10 +21,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { defaults, KEYS, SETTINGS, writeConfig } from './config.js';
 import { fire as wake, rebind, stale } from './notify.js';
+import { FILES as OVERLAY, overlaySource } from './overlay.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CUE = join(HERE, '..', 'overlay', 'cuelume.js');
-const OVERLAY = join(HERE, '..', 'overlay', 'tailr.js');
 const BRIDGE = join(HERE, '..', 'bridge', 'client.js');
 
 const API = '/__tailr/';
@@ -56,6 +56,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
   const sessionId = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const state = {
     batch: null,      // { id, sentAt, marks }  — waiting or in flight
+    recalled: false,  // the agent holds a batch the reviewer took back
     run: null,        // { id, phase, served:[], total, error, leasedAt }
     seq: 0,
     ending: false     // the reviewer has ended the session; this process is going
@@ -97,8 +98,9 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
   /* ── the overlay, with its cues and the bridge appended ── */
   /* Order matters: the cue player defines the global the overlay plays through,
      and the bridge needs the overlay it binds to. Three plain scripts glued
-     together — there is no bundler here, and none of them is a module. */
-  const PARTS = [CUE, OVERLAY, BRIDGE];
+     together, the middle one from files of its own (see overlay.js) — there is
+     no bundler here, and none of them is a module. */
+  const PARTS = [CUE, ...OVERLAY, BRIDGE];
   /* Cached, but keyed on file mtime so an edit to the overlay is picked up
      without restarting the session. Every page view asks for the bundle's
      version, so the files are looked at no more than once every STAT_MS; an
@@ -112,8 +114,16 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     let stamp = '';
     try { stamp = PARTS.map((p) => statSync(p).mtimeMs).join(':'); } catch {}
     if (bundle && stamp === bundleStamp) return bundle;
+    let text;
+    try {
+      text = [readFileSync(CUE, 'utf8'), overlaySource(), readFileSync(BRIDGE, 'utf8')].join('\n');
+    } catch (e) {
+      // Caught halfway through a checkout. The last whole one will do until
+      // the next look; without one there is nothing to serve.
+      if (bundle) return bundle;
+      throw e;
+    }
     bundleStamp = stamp;
-    const text = PARTS.map((p) => readFileSync(p, 'utf8')).join('\n');
     const body = Buffer.from(text);
     const version = createHash('sha1').update(body).digest('base64url').slice(0, 20);
     bundle = {
@@ -162,6 +172,17 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     headers.push('Content-Length', String(body.length));
     res.writeHead(200, headers);
     res.end(body);
+  }
+
+  /* Why a report from the agent cannot be taken, if it can't. Nothing is known
+     of a batch before it is pulled, so while one waits a report can only be
+     about the one the reviewer took back. */
+  function unreportable() {
+    const open = state.run && state.run.phase === 'working';
+    if (state.recalled && !(open && state.run.leasedAt)) {
+      return { ...publicState(), recalled: true, error: 'The reviewer took that batch back. Stop working on it.' };
+    }
+    return open ? null : { error: 'No open run.' };
   }
 
   async function api(req, res, path) {
@@ -301,6 +322,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
         return json(res, 404, { error: 'No batch waiting.' });
       }
       state.run.leasedAt = new Date().toISOString();
+      state.recalled = false;
       publish();
       return json(res, 200, state.batch);
     }
@@ -310,7 +332,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
        stream the run does and the overlay keeps them from there. */
     if (path === 'variants' && req.method === 'POST') {
       const body = await readBody(req);
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, unreportable());
       const ref = String(body.ref || '').trim();
       const labels = (Array.isArray(body.labels) ? body.labels : [])
         .map((l) => String(l).trim().replace(/\s+/g, ' ').slice(0, 32)).filter(Boolean);
@@ -327,7 +349,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
        the reviewer scrubs after reload. */
     if (path === 'slider' && req.method === 'POST') {
       const body = await readBody(req);
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, unreportable());
       const ref = String(body.ref || '').trim();
       const min = Number(body.min);
       const max = Number(body.max);
@@ -354,7 +376,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
 
     if (path === 'progress' && req.method === 'POST') {
       const { ref } = await readBody(req);
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, unreportable());
       // A ref that is not in the batch is a typo or a stale number from an
       // earlier run. Saying so beats quietly counting it as landed.
       if (ref && state.batch && !state.batch.marks.some((m) => m.ref === ref)) {
@@ -370,7 +392,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
       // A run that is already closed is not an open run. An agent retrying
       // `done` after a dropped connection has to be told that plainly; the
       // alternative is a 500 it cannot tell apart from a real failure.
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, unreportable());
       state.run.phase = path === 'done' ? 'done' : 'failed';
       if (path === 'done' && state.batch) {
         // finishing implies everything landed unless the agent said otherwise
@@ -383,8 +405,10 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     }
 
     if (path === 'reset' && req.method === 'POST') {
+      if (state.run && state.run.phase === 'working' && state.run.leasedAt) state.recalled = true;
+      const closed = state.run && state.run.id;
       state.batch = null; state.run = null; publish();
-      return json(res, 200, publicState());
+      return json(res, 200, { ...publicState(), closed });
     }
 
     return json(res, 404, { error: 'Unknown endpoint.' });
@@ -496,9 +520,10 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
      often than it is changed, and decoding it to a string to look for one tag,
      then encoding it again to send, was most of what a page view cost. */
   const MARK = `${API}overlay.js`;
+  const overlayTag = () => { try { return overlayBundle().tag; } catch { return Buffer.alloc(0); } };
   function inject(html) {
     if (html.includes(MARK)) return html;
-    const TAG = overlayBundle().tag;
+    const TAG = overlayTag();
     const text = html.toString('latin1');
     let at = text.search(HEAD);
     if (at === -1) at = text.search(BODY);
@@ -513,7 +538,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
   const HOLD = '</head>'.length - 1;
   function injector() {
     let carry = null, inBody = false;
-    const TAG = overlayBundle().tag;
+    const TAG = overlayTag();
     const feed = {
       // Whether the page's own tag has been seen or ours put in; and which.
       done: false, added: 0,

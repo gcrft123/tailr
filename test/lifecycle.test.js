@@ -63,7 +63,7 @@ test('start detaches: parent exits, session survives process-group SIGTERM of a 
   await new Promise((resolve, reject) => {
     const shell = spawn('bash', ['-c', 'sleep 30'], {
       cwd: ROOT,
-      start_new_session: true,
+      detached: true,        // a process group of its own, which is what gets killed
       stdio: 'ignore'
     });
     setTimeout(() => {
