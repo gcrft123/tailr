@@ -20,7 +20,7 @@ function arm(on) {
     document.documentElement.setAttribute('data-tailr-armed', '');
   } else {
     walked = false;
-    hoverEl.remove(); hideGhost();
+    hoverEl.remove(); hideGhost(); showHover(true);
     hoverEl.classList.remove('press');
     // Redrawn from scratch next time; the cached transforms belong to a
     // ring that is no longer on the page.
@@ -165,7 +165,7 @@ function onKeyUp(e) {
     if (press) press.armed = false;
     if (!S.latched) arm(false);
   }
-  if (e.key === 'Shift') hideGhost();
+  if (e.key === 'Shift') { hideGhost(); showHover(true); }
 }
 function onWindowBlur() { keyHeld = false; if (!S.latched) arm(false); }
 /* The pointer is recorded here and hit-tested once per frame, in tick.

@@ -830,3 +830,24 @@ test('a number being typed is not written over', needsDom, async (t) => {
   num.dispatchEvent(new o.window.Event('change', { bubbles: true }));
   assert.equal(num.value, '20', 'a number past the end is put right there and then');
 });
+
+test('the outline comes back when Shift comes up', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  const outline = () => o.shadow().querySelector('.hover')?.style.opacity;
+  o.key('keydown', 'Alt', { altKey: true });
+  await o.hover('#row-1');
+  assert.equal(outline(), '');
+  await o.hover('#row-1', { shiftKey: true });
+  assert.equal(outline(), '0');
+  assert.ok(o.shadow().querySelector('.pindot'));
+  o.key('keyup', 'Shift', { altKey: true });
+  assert.equal(outline(), '');
+  assert.equal(o.shadow().querySelector('.pindot'), null);
+
+  await o.hover('#row-1', { shiftKey: true });
+  o.key('keyup', 'Alt', { shiftKey: true });
+  o.key('keydown', 'Alt', { altKey: true });
+  await o.frame(); await o.frame();
+  assert.equal(outline(), '', 'and is there the next time the key goes down');
+});
