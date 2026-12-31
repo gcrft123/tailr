@@ -5,9 +5,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startTailr } from './helpers.js';
+import { startTailr, startUpstream } from './helpers.js';
 import { overlaySource } from '../src/server/overlay.js';
 import {
   configFile, defaults, modifierLabel, parseSettings, readConfig, writeConfig, SETTINGS
@@ -268,4 +270,33 @@ test('an edit to any part of the bundle is picked up without a restart', async (
   assert.equal(first, second, 'and it is cached in between');
   assert.ok(first.includes(overlaySource()), 'the overlay is in it whole');
   assert.ok(first.length > overlaySource().length, 'the bundle is more than the overlay alone');
+});
+
+test('a file missing for a moment does not take the overlay off the page', async (t) => {
+  const s = await startTailr();
+  t.after(() => s.close());
+  const get = async () => (await fetch(s.base + '/__tailr/overlay.js')).text();
+  const whole = await get();
+  const { readFileSync: read, statSync: stat } = fs;
+  const gone = (real) => (path, ...rest) => {
+    if (String(path).endsWith('overlay/marks.js')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    return real(path, ...rest);
+  };
+  t.after(() => { Object.assign(fs, { readFileSync: read, statSync: stat }); syncBuiltinESMExports(); });
+  Object.assign(fs, { readFileSync: gone(read), statSync: gone(stat) }); syncBuiltinESMExports();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await get(), whole);
+  Object.assign(fs, { readFileSync: read, statSync: stat }); syncBuiltinESMExports();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await get(), whole);
+
+  // Before there has been a whole one, a page is passed through without it.
+  const up = await startUpstream((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<h1>Hi</h1>'); });
+  const late = await startTailr(up.url);
+  t.after(async () => { await late.close(); await up.close(); });
+  const page = async () => (await fetch(late.base + '/')).text();
+  Object.assign(fs, { readFileSync: gone(read), statSync: gone(stat) }); syncBuiltinESMExports();
+  assert.equal(await page(), '<h1>Hi</h1>');
+  Object.assign(fs, { readFileSync: read, statSync: stat }); syncBuiltinESMExports();
+  assert.match(await page(), /__tailr\/overlay\.js/);
 });

@@ -114,8 +114,16 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     let stamp = '';
     try { stamp = PARTS.map((p) => statSync(p).mtimeMs).join(':'); } catch {}
     if (bundle && stamp === bundleStamp) return bundle;
+    let text;
+    try {
+      text = [readFileSync(CUE, 'utf8'), overlaySource(), readFileSync(BRIDGE, 'utf8')].join('\n');
+    } catch (e) {
+      // Caught halfway through a checkout. The last whole one will do until
+      // the next look; without one there is nothing to serve.
+      if (bundle) return bundle;
+      throw e;
+    }
     bundleStamp = stamp;
-    const text = [readFileSync(CUE, 'utf8'), overlaySource(), readFileSync(BRIDGE, 'utf8')].join('\n');
     const body = Buffer.from(text);
     const version = createHash('sha1').update(body).digest('base64url').slice(0, 20);
     bundle = {
@@ -511,9 +519,10 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
      often than it is changed, and decoding it to a string to look for one tag,
      then encoding it again to send, was most of what a page view cost. */
   const MARK = `${API}overlay.js`;
+  const overlayTag = () => { try { return overlayBundle().tag; } catch { return Buffer.alloc(0); } };
   function inject(html) {
     if (html.includes(MARK)) return html;
-    const TAG = overlayBundle().tag;
+    const TAG = overlayTag();
     const text = html.toString('latin1');
     let at = text.search(HEAD);
     if (at === -1) at = text.search(BODY);
@@ -528,7 +537,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
   const HOLD = '</head>'.length - 1;
   function injector() {
     let carry = null, inBody = false;
-    const TAG = overlayBundle().tag;
+    const TAG = overlayTag();
     const feed = {
       // Whether the page's own tag has been seen or ours put in; and which.
       done: false, added: 0,
