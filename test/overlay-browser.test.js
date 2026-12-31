@@ -493,3 +493,18 @@ test('a walk holds until the pointer moves, and a click marks where it went', ne
   await p.move(title.cx + 3, title.cy);
   await p.until('the outline to follow the pointer again', () => window.__tailr.state.hover.id === 'title');
 });
+
+test('edited text gets its own styles back where the policy refuses inline ones', needsChrome, async (t) => {
+  const p = await review(t, '/strict');
+  const now = () => p.run(() => { const e = document.querySelector('#title'); return [e.style.cssText, e.getAttribute('style')]; });
+  const before = await now();
+  assert.ok(before[1], 'it has a style attribute, which the policy keeps from applying');
+  const b = await p.box('#title');
+  await p.keyDown('Alt');
+  await p.move(b.x + 10, b.cy);
+  await p.click(b.x + 10, b.cy, { count: 2 });
+  await p.keyUp('Alt');
+  await p.until('the edit', () => document.querySelector('#title').isContentEditable);
+  await p.press('Escape');
+  assert.deepEqual(await now(), before);
+});

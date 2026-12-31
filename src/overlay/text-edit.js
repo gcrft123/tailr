@@ -86,11 +86,12 @@ function editText(el, existing) {
   // is a guest and does not restyle the page, so this is scoped to the
   // element being edited and put back exactly as it was when editing ends.
   var priorStyle = el.getAttribute('style');
-  el.style.setProperty('user-select', 'text', 'important');
-  el.style.setProperty('-webkit-user-select', 'text', 'important');
   // The mark's own ring already outlines what is being edited; the browser's
   // focus ring for a contenteditable would draw a second one over it.
-  el.style.setProperty('outline', 'none', 'important');
+  var priorRules = ['user-select', '-webkit-user-select', 'outline'].map(function (k) {
+    return [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)];
+  });
+  priorRules.forEach(function (x) { el.style.setProperty(x[0], x[0] === 'outline' ? 'none' : 'text', 'important'); });
   el.focus();
   var sel = getSelection(); sel.selectAllChildren(el);
 
@@ -121,7 +122,7 @@ function editText(el, existing) {
     });
   }
 
-  textEdit = { mark: m, el: el, bar: bar, start: start, was: was, priorStyle: priorStyle, fresh: !reopening };
+  textEdit = { mark: m, el: el, bar: bar, start: start, was: was, priorStyle: priorStyle, priorRules: priorRules, fresh: !reopening };
   renderMarks();
 
   function onBlur() {
@@ -155,6 +156,16 @@ function placeTextBar(bar, r) {
   return moved;
 }
 
+/* The three rules one by one, because a page's policy can keep a style attribute
+   from applying, and then the attribute, so it reads as it did. */
+function unstyle(te) {
+  te.priorRules.forEach(function (x) {
+    if (x[1]) te.el.style.setProperty(x[0], x[1], x[2]); else te.el.style.removeProperty(x[0]);
+  });
+  if (te.priorStyle === null) te.el.removeAttribute('style');
+  else if (te.el.getAttribute('style') !== te.priorStyle) te.el.setAttribute('style', te.priorStyle);
+}
+
 /** Finish an inline text edit. `keep` false abandons the session without
     writing a new after — Delete uses dropTextEdit to revert the original. */
 function closeTextEdit(keep) {
@@ -166,8 +177,7 @@ function closeTextEdit(keep) {
   el.removeEventListener('keydown', te.onKey);
   el.removeAttribute('contenteditable');
   el.removeAttribute('data-tailr-editing');
-  if (te.priorStyle === null) el.removeAttribute('style');
-  else el.setAttribute('style', te.priorStyle);
+  unstyle(te);
   if (te.bar) te.bar.remove();
   textEdit = null;
   if (!keep) {
@@ -195,8 +205,7 @@ function dropTextEdit() {
   el.removeEventListener('keydown', te.onKey);
   el.removeAttribute('contenteditable');
   el.removeAttribute('data-tailr-editing');
-  if (te.priorStyle === null) el.removeAttribute('style');
-  else el.setAttribute('style', te.priorStyle);
+  unstyle(te);
   if (te.bar) te.bar.remove();
   textEdit = null;
   // removeMark restores before onto the element.
