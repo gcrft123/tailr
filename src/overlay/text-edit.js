@@ -208,6 +208,7 @@ function dropTextEdit() {
   unstyle(te);
   if (te.bar) te.bar.remove();
   textEdit = null;
-  // removeMark restores before onto the element.
+  // removeMark restores before onto the element, if it reads as the edit left it.
+  putBack(el, te.was);
   removeMark(id);
 }

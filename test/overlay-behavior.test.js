@@ -967,3 +967,21 @@ test('an app that replaces the document as it starts still gets an island', need
   o.remove('#cta');
   assert.equal(o.payload().marks.length, 1);
 });
+
+test('Delete on a reopened edit that was typed in puts the markup back', needsDom, async (t) => {
+  const was = 'Pay <b>within</b> thirty days';
+  const o = await mountOverlay({ html: `<!doctype html><body><p id="p">${was}</p></body>` });
+  t.after(() => o.destroy());
+  const p = o.at('#p'), bold = o.at('b');
+  o.mouse('dblclick', '#p', { clientX: 10 });
+  bold.firstChild.data = 'in';
+  o.key('keydown', 'Enter', {}, p);
+  assert.equal(o.payload().marks[0].after, 'Pay in thirty days');
+  o.mouse('dblclick', '#p', { clientX: 60 });
+  bold.firstChild.data = 'inside';
+  o.shadow().querySelector('.text-bar [data-act="delete"]')
+    .dispatchEvent(new o.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.equal(p.innerHTML, was);
+  assert.equal(o.at('b'), bold);
+  assert.equal(o.state.marks.length, 0);
+});
