@@ -56,6 +56,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
   const sessionId = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const state = {
     batch: null,      // { id, sentAt, marks }  — waiting or in flight
+    recalled: false,  // the agent holds a batch the reviewer took back
     run: null,        // { id, phase, served:[], total, error, leasedAt }
     seq: 0,
     ending: false     // the reviewer has ended the session; this process is going
@@ -163,6 +164,17 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     headers.push('Content-Length', String(body.length));
     res.writeHead(200, headers);
     res.end(body);
+  }
+
+  /* Why a report from the agent cannot be taken, if it can't. Nothing is known
+     of a batch before it is pulled, so while one waits a report can only be
+     about the one the reviewer took back. */
+  function unreportable() {
+    const open = state.run && state.run.phase === 'working';
+    if (state.recalled && !(open && state.run.leasedAt)) {
+      return 'That batch was taken back. Stop working on it, and run: tailr pull if another is waiting.';
+    }
+    return open ? null : 'No open run.';
   }
 
   async function api(req, res, path) {
@@ -302,6 +314,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
         return json(res, 404, { error: 'No batch waiting.' });
       }
       state.run.leasedAt = new Date().toISOString();
+      state.recalled = false;
       publish();
       return json(res, 200, state.batch);
     }
@@ -311,7 +324,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
        stream the run does and the overlay keeps them from there. */
     if (path === 'variants' && req.method === 'POST') {
       const body = await readBody(req);
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, { error: unreportable() });
       const ref = String(body.ref || '').trim();
       const labels = (Array.isArray(body.labels) ? body.labels : [])
         .map((l) => String(l).trim().replace(/\s+/g, ' ').slice(0, 32)).filter(Boolean);
@@ -328,7 +341,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
        the reviewer scrubs after reload. */
     if (path === 'slider' && req.method === 'POST') {
       const body = await readBody(req);
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, { error: unreportable() });
       const ref = String(body.ref || '').trim();
       const min = Number(body.min);
       const max = Number(body.max);
@@ -355,7 +368,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
 
     if (path === 'progress' && req.method === 'POST') {
       const { ref } = await readBody(req);
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, { error: unreportable() });
       // A ref that is not in the batch is a typo or a stale number from an
       // earlier run. Saying so beats quietly counting it as landed.
       if (ref && state.batch && !state.batch.marks.some((m) => m.ref === ref)) {
@@ -371,7 +384,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
       // A run that is already closed is not an open run. An agent retrying
       // `done` after a dropped connection has to be told that plainly; the
       // alternative is a 500 it cannot tell apart from a real failure.
-      if (!state.run || state.run.phase !== 'working') return json(res, 409, { error: 'No open run.' });
+      if (unreportable()) return json(res, 409, { error: unreportable() });
       state.run.phase = path === 'done' ? 'done' : 'failed';
       if (path === 'done' && state.batch) {
         // finishing implies everything landed unless the agent said otherwise
@@ -384,6 +397,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     }
 
     if (path === 'reset' && req.method === 'POST') {
+      if (state.run && state.run.phase === 'working' && state.run.leasedAt) state.recalled = true;
       state.batch = null; state.run = null; publish();
       return json(res, 200, publicState());
     }

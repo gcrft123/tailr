@@ -324,3 +324,26 @@ test('each Tailr process advertises a session id the overlay can key mark number
   assert.notEqual(sa.body.sessionId, sb.body.sessionId,
     'a new Tailr process must not reuse the previous session id');
 });
+
+test('a report on a batch taken back does not land on the next one', async (t) => {
+  const s = await startTailr();
+  t.after(() => s.close());
+  await s.api('batch', oneMark());
+  await s.api('pull');
+  await s.api('reset');
+  const refused = async () => {
+    for (const [path, body] of [['progress', { ref: '01' }], ['variants', { ref: '01', labels: ['A', 'B'] }],
+      ['slider', { ref: '01', min: 0, max: 9 }], ['done'], ['fail', { error: 'x' }]]) {
+      const r = await s.api(path, body);
+      assert.equal(r.status, 409, path);
+      assert.match(r.body.error, /taken back.*tailr pull/);
+    }
+  };
+  await refused();
+  await s.api('batch', oneMark());
+  await refused();
+  assert.equal(s.state.run.phase, 'working');
+  assert.deepEqual(s.state.run.served, []);
+  assert.equal((await s.api('pull')).body.id, 'r2');
+  assert.equal((await s.api('done')).status, 200, 'the agent that pulled it can close it');
+});
