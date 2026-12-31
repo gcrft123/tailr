@@ -985,3 +985,18 @@ test('Delete on a reopened edit that was typed in puts the markup back', needsDo
   assert.equal(o.at('b'), bold);
   assert.equal(o.state.marks.length, 0);
 });
+
+test('the arrows step over Tailr’s own element', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  o.latch();
+  await o.hover('body', { altKey: false });
+  assert.equal(o.document.body.nextElementSibling.hasAttribute('data-tailr'), true);
+  o.key('keydown', 'ArrowRight');
+  assert.equal(o.state.hover, o.document.body, 'nothing after it is the page’s');
+  const last = o.document.documentElement.appendChild(o.document.createElement('aside'));
+  o.key('keydown', 'ArrowRight');
+  assert.equal(o.state.hover, last);
+  o.key('keydown', 'ArrowLeft');
+  assert.equal(o.state.hover, o.document.body);
+});

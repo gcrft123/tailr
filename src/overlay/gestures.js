@@ -138,10 +138,11 @@ function onKeyDown(e) {
   var el = S.hover;
   if (!el) return;
   var k = e.key.toLowerCase();
-  if (k === 'arrowup' && el.parentElement && !isOurs(el.parentElement)) { S.hover = el.parentElement; e.preventDefault(); }
-  if (k === 'arrowdown' && el.firstElementChild) { S.hover = el.firstElementChild; e.preventDefault(); }
-  if (k === 'arrowright' && el.nextElementSibling) { S.hover = el.nextElementSibling; e.preventDefault(); }
-  if (k === 'arrowleft' && el.previousElementSibling) { S.hover = el.previousElementSibling; e.preventDefault(); }
+  var to = k === 'arrowup' ? el.parentElement : k === 'arrowdown' ? el.firstElementChild
+    : k === 'arrowright' ? el.nextElementSibling : k === 'arrowleft' ? el.previousElementSibling : null;
+  // Tailr's own element is among them, and is not the page's.
+  while (to && isOurs(to)) to = k === 'arrowleft' ? to.previousElementSibling : k === 'arrowup' ? null : to.nextElementSibling;
+  if (to) { S.hover = to; e.preventDefault(); }
   // Nothing is left to ask about the pointer: this is the answer to it.
   if (S.hover !== el) { walked = true; aimedX = PX; aimedY = PY; wake(); }
   if (k === 'c') {
