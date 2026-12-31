@@ -20,10 +20,11 @@ host.setAttribute('data-tailr', '');
    mark.
 
    The reset comes first, and here as well as in the shadow root's own :host
-   rule: that one loses to any rule of the page's that matches this element. */
-host.style.cssText = 'all:initial;direction:ltr;position:absolute;top:0;left:0;right:auto;bottom:auto;margin:0;padding:0;' +
+   rule: that one loses to any rule of the page's that matches this element.
+   Important, because the page's rule can be. */
+host.style.cssText = ('all:initial;direction:ltr;position:absolute;top:0;left:0;right:auto;bottom:auto;margin:0;padding:0;' +
   'border:none;width:100%;height:0;background:transparent;overflow-x:clip;overflow-y:visible;' +
-  'overflow-anchor:none;pointer-events:none;z-index:2147483647';
+  'overflow-anchor:none;pointer-events:none;z-index:2147483647').replace(/;|$/g, ' !important$&');
 var root = host.attachShadow({ mode: 'open' });
 root.innerHTML = '<div class="doc"></div><div class="layer"></div><div class="island" part="island"></div>';
 /* A sheet made here is not the page's content, so a policy that refuses inline
@@ -62,7 +63,7 @@ function unzoom() {
   if (typeof z !== 'number' || !(z > 0)) z = 1;
   if (z === inherited) return;
   inherited = z;
-  host.style.zoom = z === 1 ? '' : String(1 / z);
+  host.style.setProperty('zoom', z === 1 ? '' : String(1 / z), 'important');   // as the reset is
 }
 
 function isOurs(el) { return !el || el === host || host.contains(el) || el.closest && el.closest('[data-tailr]'); }

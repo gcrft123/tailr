@@ -24,8 +24,9 @@ const HOSTILE = `<style>
   div,button,span,textarea{display:inline-block;position:relative;width:333px;height:99px;z-index:1}
   button,span,textarea,svg,style{opacity:.3;transform:rotate(2deg);pointer-events:none;visibility:hidden}
   html,body{font:40px/3 serif;color:red;letter-spacing:5px;text-transform:uppercase}
-  html>div{font:40px/3 serif;letter-spacing:5px;text-transform:uppercase;direction:rtl;cursor:wait;
-    opacity:.3;visibility:hidden;transform:rotate(2deg);filter:blur(3px);display:none;contain:strict}
+  html>div{font:40px/3 serif!important;letter-spacing:5px!important;text-transform:uppercase!important;direction:rtl!important;
+    cursor:wait!important;opacity:.3!important;visibility:hidden!important;transform:rotate(2deg)!important;
+    filter:blur(3px)!important;display:none!important;contain:strict!important}
 </style>`;
 
 /* path → [body, head, headers] */
