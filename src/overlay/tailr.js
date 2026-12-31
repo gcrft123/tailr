@@ -12,10 +12,6 @@
  * FORM: user-pinned (Wispr Flow reference) — beats the roll. Motion is the
  *   identity: shape morphs 320-420ms, content cross-fades a beat behind.
  */
-(function () {
-  'use strict';
-  if (window.__tailr) return;
-
   var ORIGIN_KEY = 'tailr:' + location.origin;
   var LEARN_KEY = 'tailr:learned:' + location.origin;
   var STORE_V = 4;            // bumped when a stored verdict stops being trustworthy
@@ -4110,4 +4106,3 @@ button.ghost:hover{color:#fff}
   .vtab .vt-l,.vt .vt-l{transition:none}
 }
 `; }
-})();

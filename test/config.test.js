@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTailr } from './helpers.js';
+import { overlaySource } from '../src/server/overlay.js';
 import {
   configFile, defaults, modifierLabel, parseSettings, readConfig, writeConfig, SETTINGS
 } from '../src/server/config.js';
@@ -230,7 +231,7 @@ test('the cue player is served ahead of the overlay that plays through it', asyn
 test('every cue the overlay plays is a sound the palette actually has', () => {
   // A typo here is silent in every sense: play() ignores a name it does not
   // know, so the action just stops making a sound and nothing says why.
-  const overlay = readFileSync('src/overlay/tailr.js', 'utf8');
+  const overlay = overlaySource();
   const palette = readFileSync('src/overlay/cuelume.js', 'utf8');
 
   const calls = [...overlay.matchAll(/\bcue\(([^)]*)\)/g)];
@@ -265,6 +266,6 @@ test('an edit to any part of the bundle is picked up without a restart', async (
   const first = await (await fetch(s.base + '/__tailr/overlay.js')).text();
   const second = await (await fetch(s.base + '/__tailr/overlay.js')).text();
   assert.equal(first, second, 'and it is cached in between');
-  assert.ok(first.length > readFileSync('src/overlay/tailr.js', 'utf8').length,
-    'the bundle is more than the overlay alone');
+  assert.ok(first.includes(overlaySource()), 'the overlay is in it whole');
+  assert.ok(first.length > overlaySource().length, 'the bundle is more than the overlay alone');
 });

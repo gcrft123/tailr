@@ -12,9 +12,9 @@
  * rest of the suite: `available` is false there and the overlay tests skip,
  * loudly in CI, where skipping would mean nobody is running them at all.
  */
-import { readFileSync } from 'node:fs';
+import { overlaySource } from '../src/server/overlay.js';
 
-const SOURCE = readFileSync(new URL('../src/overlay/tailr.js', import.meta.url), 'utf8');
+const SOURCE = overlaySource();
 
 let JSDOM = null;
 try {

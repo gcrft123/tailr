@@ -21,10 +21,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { defaults, KEYS, SETTINGS, writeConfig } from './config.js';
 import { fire as wake, rebind, stale } from './notify.js';
+import { FILES as OVERLAY, overlaySource } from './overlay.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CUE = join(HERE, '..', 'overlay', 'cuelume.js');
-const OVERLAY = join(HERE, '..', 'overlay', 'tailr.js');
 const BRIDGE = join(HERE, '..', 'bridge', 'client.js');
 
 const API = '/__tailr/';
@@ -97,8 +97,9 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
   /* ── the overlay, with its cues and the bridge appended ── */
   /* Order matters: the cue player defines the global the overlay plays through,
      and the bridge needs the overlay it binds to. Three plain scripts glued
-     together — there is no bundler here, and none of them is a module. */
-  const PARTS = [CUE, OVERLAY, BRIDGE];
+     together, the middle one from files of its own (see overlay.js) — there is
+     no bundler here, and none of them is a module. */
+  const PARTS = [CUE, ...OVERLAY, BRIDGE];
   /* Cached, but keyed on file mtime so an edit to the overlay is picked up
      without restarting the session. Every page view asks for the bundle's
      version, so the files are looked at no more than once every STAT_MS; an
@@ -113,7 +114,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     try { stamp = PARTS.map((p) => statSync(p).mtimeMs).join(':'); } catch {}
     if (bundle && stamp === bundleStamp) return bundle;
     bundleStamp = stamp;
-    const text = PARTS.map((p) => readFileSync(p, 'utf8')).join('\n');
+    const text = [readFileSync(CUE, 'utf8'), overlaySource(), readFileSync(BRIDGE, 'utf8')].join('\n');
     const body = Buffer.from(text);
     const version = createHash('sha1').update(body).digest('base64url').slice(0, 20);
     bundle = {
