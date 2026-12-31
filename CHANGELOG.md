@@ -13,6 +13,10 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
+The overlay was one file of about 4,000 lines, and every part of it could read and change every other part's variables. It's now 18 files, each covering one job, with a test that fails when two of them collide.
+
+Splitting it meant reading all of it, which turned up the 23 bugs fixed here. All of them were in 1.6.0. The worst were in how a batch ends. Cancel cleared the page but left the run open on the server, so the next batch was refused, and the agent could still report on work that had been taken back. Re-send emptied the failed list without sending it. Enter on End session sent the batch. The rest are mostly about the page Tailr runs on: a content security policy without inline styles left the overlay unstyled, broad CSS rules leaked into it, and an app that replaced its document while starting removed it.
+
 ### Changed
 
 [8544f1f] — The `start` skill tells the agent to run the dev server in the background with the longest timeout its client allows (`run_in_background: true` with `timeout: 86400000` in Claude Code), and to check and restart the dev server first when the reviewer says the page stopped loading.

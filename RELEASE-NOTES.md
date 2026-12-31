@@ -2,9 +2,16 @@
 
 What each Tailr release changes for the people using it, newest first. Each section is the body of the matching [GitHub Release](https://github.com/gcrft123/tailr/releases), and its heading is that release's title. Every change, including the ones you wouldn't notice, is in [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased
+## Unreleased: Cancel, Re-send and End session do what they say, and Tailr works on more apps
+
+This release fixes 23 bugs. The biggest were in finishing a batch: Cancel left the run open for your agent, so your next batch was refused, and Re-send cleared the marks that failed without sending them. Tailr also appears and looks right on more apps, including ones with a strict content security policy.
 
 If you update Tailr while a session is running, restart Tailr afterward. A session started by an older version can't load the new overlay.
+
+### Changed
+
+* Your agent keeps the dev server running for as long as its client allows, and checks it first when you say the page stopped loading.
+* If your app rejects forms or actions sent through Tailr's address, your agent adds that address to the app's allowed origins for development and tells you.
 
 ### Fixed
 
