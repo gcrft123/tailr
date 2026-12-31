@@ -524,3 +524,21 @@ test('a header that becomes fixed takes its mark with it', needsChrome, async (t
   await p.run(() => scrollTo(0, 0));
   await p.until('it to go back to the page', () => document.querySelector('[data-tailr]').shadowRoot.querySelector('.doc > .mark'));
 });
+
+test('an outline set in part survives a text edit where the policy refuses inline styles', needsChrome, async (t) => {
+  const p = await review(t, '/strict');
+  const now = () => p.run(() => { const c = getComputedStyle(document.querySelector('#title')); return [c.outlineStyle, c.outlineColor]; });
+  await p.run(() => { const s = document.querySelector('#title').style; s.outlineStyle = 'dotted'; s.outlineColor = 'red'; });
+  const before = await now();
+  assert.deepEqual(before, ['dotted', 'rgb(255, 0, 0)']);
+  const b = await p.box('#title');
+  await p.keyDown('Alt');
+  await p.move(b.x + 10, b.cy);
+  await p.click(b.x + 10, b.cy, { count: 2 });
+  await p.keyUp('Alt');
+  await p.until('the edit', () => document.querySelector('#title').isContentEditable);
+  assert.equal((await now())[0], 'none');
+  await p.press('Escape');
+  await p.run(() => document.activeElement.blur());
+  assert.deepEqual(await now(), before);
+});

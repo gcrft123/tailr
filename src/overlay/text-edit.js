@@ -88,10 +88,12 @@ function editText(el, existing) {
   var priorStyle = el.getAttribute('style');
   // The mark's own ring already outlines what is being edited; the browser's
   // focus ring for a contenteditable would draw a second one over it.
-  var priorRules = ['user-select', '-webkit-user-select', 'outline'].map(function (k) {
+  var priorRules = ['user-select', '-webkit-user-select', 'outline-style', 'outline-width', 'outline-color'].map(function (k) {
     return [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)];
   });
-  priorRules.forEach(function (x) { el.style.setProperty(x[0], x[0] === 'outline' ? 'none' : 'text', 'important'); });
+  el.style.setProperty('user-select', 'text', 'important');
+  el.style.setProperty('-webkit-user-select', 'text', 'important');
+  el.style.setProperty('outline', 'none', 'important');
   el.focus();
   var sel = getSelection(); sel.selectAllChildren(el);
 
@@ -156,7 +158,7 @@ function placeTextBar(bar, r) {
   return moved;
 }
 
-/* The three rules one by one, because a page's policy can keep a style attribute
+/* The rules one by one, because a page's policy can keep a style attribute
    from applying, and then the attribute, so it reads as it did. */
 function unstyle(te) {
   te.priorRules.forEach(function (x) {
