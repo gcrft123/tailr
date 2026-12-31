@@ -470,3 +470,25 @@ test('a page whose policy refuses inline styles', needsChrome, async (t) => {
   near(line.x, words.x, 'the underline starts with the words');
   near(line.w, words.w, 'and is as long as they are');
 });
+
+test('a walk holds until the pointer moves, and a click marks where it went', needsChrome, async (t) => {
+  const p = await review(t);
+  await p.press('Alt'); await p.press('Alt');
+  const title = await p.box('#title');
+  await p.move(title.cx, title.cy);
+  await p.until('the outline', () => window.__tailr.state.hover?.id === 'title');
+  await p.run((x, y) => {
+    const at = document.querySelector('#title');
+    at.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
+    at.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  }, title.cx, title.cy);
+  await p.frame(); await p.frame();
+  assert.equal(await p.run(() => window.__tailr.state.hover.id), 'terms', 'a move still waiting for its frame does not undo it');
+  await p.press('ArrowRight');
+  await p.click(title.cx, title.cy);
+  await p.shows('.composer');
+  await p.write('Wider');
+  assert.deepEqual((await p.marks()).map((m) => m.selector), ['#card']);
+  await p.move(title.cx + 3, title.cy);
+  await p.until('the outline to follow the pointer again', () => window.__tailr.state.hover.id === 'title');
+});

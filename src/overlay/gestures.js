@@ -19,6 +19,7 @@ function arm(on) {
     wake();
     document.documentElement.setAttribute('data-tailr-armed', '');
   } else {
+    walked = false;
     hoverEl.remove(); hideGhost();
     hoverEl.classList.remove('press');
     // Redrawn from scratch next time; the cached transforms belong to a
@@ -65,12 +66,11 @@ function aim(x, y) {
   var el = underPointer(x, y);
   if (el) S.hover = el;
 }
+/* Whether the outline is somewhere the arrows put it, and that is still there. */
+function strayed() { return !!(walked && S.hover && S.hover.isConnected); }
 /* Ask again what is under the pointer at the next frame, though it is where it
    was. Not after a walk: the reviewer has moved on from the pointer. */
-function reaim() {
-  if (walked && S.hover && S.hover.isConnected) return;
-  aimedX = NaN;
-}
+function reaim() { if (!strayed()) aimedX = NaN; }
 
 /* Where a keystroke is actually going. A caret owns the keyboard: Tailr's
    verbs are bare letters and it walks the tree with the arrows, so anything
@@ -101,7 +101,7 @@ function onKeyDown(e) {
     if (e.repeat) return;
     keyHeld = true;
     if (!S.latched) arm(true);
-    if (seenPointer) aim(PX, PY);
+    if (seenPointer && !strayed()) aim(PX, PY);
     wake();
     var now = Date.now();
     if (now - (onKeyDown._t || 0) < 320) { S.latched = true; arm(true); }
@@ -142,7 +142,8 @@ function onKeyDown(e) {
   if (k === 'arrowdown' && el.firstElementChild) { S.hover = el.firstElementChild; e.preventDefault(); }
   if (k === 'arrowright' && el.nextElementSibling) { S.hover = el.nextElementSibling; e.preventDefault(); }
   if (k === 'arrowleft' && el.previousElementSibling) { S.hover = el.previousElementSibling; e.preventDefault(); }
-  if (S.hover !== el) { walked = true; wake(); }
+  // Nothing is left to ask about the pointer: this is the answer to it.
+  if (S.hover !== el) { walked = true; aimedX = PX; aimedY = PY; wake(); }
   if (k === 'c') {
     e.preventDefault();
     var existing = markOn(el, 'comment');
@@ -198,6 +199,7 @@ function guard(e) {
   e.preventDefault(); e.stopPropagation(); return true;
 }
 function targetAt(e) {
+  if (strayed() && e.clientX === PX && e.clientY === PY) return S.hover;
   var el = document.elementFromPoint(e.clientX, e.clientY);
   if (el && !isOurs(el)) return el;
   return (S.hover && S.hover.isConnected) ? S.hover : e.target;
