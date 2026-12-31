@@ -126,13 +126,14 @@ function onKeyDown(e) {
   }
   // H with the key held, or alone once the mode is latched. By code, because
   // Alt turns the letter into another one on a Mac.
-  if (e.code === 'KeyH' && !e.repeat && (S.latched || keyHeld || modDown(e)) &&
+  var chord = e.ctrlKey || e.metaKey;   // the browser's, unless it is the reviewer's own key
+  if (e.code === 'KeyH' && !e.repeat && ((S.latched && !chord) || keyHeld || modDown(e)) &&
       !composer && !textEdit && !into && !S.ending) {
     e.preventDefault();
     hush(!S.hush);
     return;
   }
-  if (!S.latched || composer || textEdit || into) return;
+  if (!S.latched || chord || composer || textEdit || into) return;
   // latched-mode verbs + structural walking
   var el = S.hover;
   if (!el) return;

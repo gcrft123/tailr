@@ -730,3 +730,24 @@ test('text that is put back keeps the markup inside it', needsDom, async (t) => 
   o.act('.li [data-act="drop"]');
   assert.equal(p.innerHTML, was, 'and dropping the mark from the list puts it back too');
 });
+
+test('latched, a shortcut is still the browser’s', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  o.latch();
+  await o.hover('#row-1', { altKey: false });
+  for (const held of [{ ctrlKey: true }, { metaKey: true }]) {
+    for (const k of ['r', 'c', 'e', 'h', 'ArrowLeft', 'ArrowRight']) {
+      assert.equal(o.key('keydown', k, held).defaultPrevented, false, `${Object.keys(held)} ${k}`);
+    }
+  }
+  assert.equal(o.state.marks.length, 0);
+  assert.equal(o.state.hush, false);
+  assert.equal(o.state.hover.id, 'row-1');
+
+  // Unless it is the key the reviewer marks with.
+  o.tailr.config({ modifier: 'ctrl' });
+  o.key('keydown', 'Control', { ctrlKey: true });
+  o.key('keydown', 'h', { ctrlKey: true });
+  assert.equal(o.state.hush, true);
+});
