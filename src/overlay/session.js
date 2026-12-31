@@ -115,6 +115,8 @@ function endSession() {
   // switches sitting in the source. Ending is the last chance to say what
   // happens to them, and the only answer Tailr can give on the reviewer's
   // behalf without guessing is: take them all out.
+  // A run that has finished holds the lock only until the reload.
+  if (S.agent && S.agent.phase === 'done') S.locked = false;
   undecided().forEach(function (s) { choose(s.id, 0); });
   undecidedSlides().forEach(function (s) { keepSlide(s.id, null); });
   var batch = staged().filter(function (m) { return m.type === 'choice'; });
@@ -124,7 +126,7 @@ function endSession() {
   if (!batch.length || S.locked) {
     // A run already open means the batch cannot be handed over. Say so on the
     // way out rather than quietly leaving the guards behind.
-    return quit(batch.length > 0);
+    return quit(cleanupWork() > 0);
   }
   S.ending = 'cleaning';
   lock(true);

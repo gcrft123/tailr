@@ -665,3 +665,38 @@ test('where the arrows walk to holds until the pointer moves', needsDom, async (
   await o.hover('#row-1', { altKey: false, clientX: 14 });
   assert.equal(o.state.hover.id, 'row-1');
 });
+
+test('ending before the reload still has the new versions taken out', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  await o.comment('#cta');
+  o.compose('Try this', { versions: 2 });
+  o.tailr.send();
+  const answer = { variants: { '01': { labels: ['Soft', 'Wide'] } } };
+  o.tailr.sync(run(answer));
+  o.tailr.sync(run({ ...answer, phase: 'done', served: ['01'] }));
+  await o.open();
+  o.act('[data-act="quit"]');
+  o.act('[data-act="quit-go"]');
+  assert.deepEqual(o.sent.at(-1).marks.map((m) => [m.type, m.variantOf, m.variant]), [['choice', '01', 0]]);
+  assert.equal(o.exits.length, 0, 'it waits for that');
+  o.tailr.sync(run({ id: 'r2', phase: 'working' }));
+  o.tailr.sync(run({ id: 'r2', phase: 'done', served: ['02'] }));
+  assert.equal(o.exits.length, 1);
+  assert.equal(o.state.dirty, false);
+});
+
+test('ending with a run open says what it could not take out', needsDom, async (t) => {
+  const o = await withVersions();
+  t.after(() => o.destroy());
+  o.remove('#row-1');
+  o.tailr.send();
+  o.tailr.sync(run({ id: 'r2' }));
+  await o.open();
+  o.act('[data-act="quit"]');
+  o.act('[data-act="quit-go"]');
+  assert.equal(o.sent.length, 2, 'one run at a time');
+  assert.equal(o.exits.length, 1);
+  o.tailr.shutdown();
+  assert.match(text(o, '.batch .list'), /the version may still be guarded in your source/);
+});
