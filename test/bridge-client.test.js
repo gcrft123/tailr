@@ -137,3 +137,32 @@ test('Cancel closes the run on the server before the next batch goes', needsDom,
   await delay(10);
   assert.equal(calls.length, 3);
 });
+
+test('a run that came and went while the stream was down is still this page’s', needsDom, async (t) => {
+  const { o, streams, waits, hold } = await bridged({ answer: (url) => (/batch/.test(url) ? { body: { id: 'r2', total: 1 } } : {}) });
+  t.after(() => o.destroy());
+  const old = { id: 'r1', phase: 'done', total: 1, served: ['01'] };
+  streams[0].say({ run: old });
+  o.remove('#row-1');
+  o.state.marks[0].n = 2;
+  o.tailr.send();
+  streams[0].say({ run: old });
+  assert.equal(o.state.agent.phase, 'working', 'the last run, said again, is not this one');
+  await delay(10);
+  hold(() => streams[0].drop());
+  hold(waits.at(-1).fn);
+  streams[1].say({ run: { id: 'r2', phase: 'done', total: 1, served: ['02'] } });
+  assert.equal(o.state.agent.phase, 'done');
+});
+
+test('a run that ends before the server’s answer to the batch arrives', needsDom, async (t) => {
+  const { o, streams } = await bridged({ answer: (url) => (/batch/.test(url) ? { body: { id: 'r1', total: 1 } } : {}) });
+  t.after(() => o.destroy());
+  streams[0].say({});
+  o.remove('#row-1');
+  o.tailr.send();
+  streams[0].say({ run: { id: 'r1', phase: 'failed', total: 1, served: [], error: 'No' } });
+  await delay(10);
+  assert.equal(o.state.agent.phase, 'failed');
+  assert.equal(o.state.locked, false);
+});

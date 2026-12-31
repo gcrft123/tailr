@@ -134,6 +134,8 @@ window.__tailr = {
     save(); renderMarks(); renderIsland();
   },
   shutdown: shutdown,
+  /* The server's name for the batch this page has just sent. */
+  sent: function (id) { S.watched = id; },
   sync: function (run) {
     if (!run) {
       // the server forgot the run (restarted, or it was reset) — give the

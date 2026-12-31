@@ -779,3 +779,17 @@ test('text that is put back is in the nodes the application made', needsDom, asy
   o.act('.li [data-act="drop"]');
   whole();
 });
+
+test('a finished run said again is not heard again', needsDom, async (t) => {
+  const played = [];
+  const o = await mountOverlay({ before: (w) => { w.__tailrCue = { play: (n) => played.push(n) }; } });
+  t.after(() => o.destroy());
+  o.remove('#row-1');
+  o.tailr.send();
+  o.tailr.sync(run());
+  for (let i = 0; i < 3; i++) {
+    o.tailr.sync(run({ served: ['01'], phase: 'done' }));
+    await delay(70);
+  }
+  assert.deepEqual(played, ['tick', 'bloom', 'success']);
+});

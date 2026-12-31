@@ -16,6 +16,7 @@
 
   var ending = false;
   var cancelled = Promise.resolve();
+  var last = null;   // the run as the stream last told it
 
   T.transport = {
     /* The reviewer taking a batch back. The next one waits for this to be
@@ -50,9 +51,12 @@
           body: JSON.stringify(payload)
         });
       }).then(function (r) {
-        if (r.ok) return null;
         return r.json().catch(function () { return {}; }).then(function (b) {
-          throw new Error(b.error || ('Tailr server returned ' + r.status));
+          if (!r.ok) throw new Error(b.error || ('Tailr server returned ' + r.status));
+          if (!b.id) return;
+          T.sent(b.id);
+          // The stream can be ahead of this answer, with the run already over.
+          if (last && last.id === b.id) T.sync(last);
         });
       }).catch(function (err) {
         // Report through the overlay's own failure path so the batch comes back
@@ -84,6 +88,7 @@
       // Another page in this browser ended the session, or this one did and the
       // server is confirming. Either way there is nothing left to listen to.
       if (data.ending) { ending = true; close(); return T.shutdown(data.app); }
+      last = data.run;
       T.sync(data.run);
     };
     es.onerror = function () {

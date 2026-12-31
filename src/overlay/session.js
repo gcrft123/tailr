@@ -8,6 +8,7 @@ function send() {
   var batch = staged();
   if (!batch.length || S.locked) return;
   lock(true);
+  S.watched = null;   // until the server names it
   learned('sent');
   S.agent = { phase: 'working', served: [], total: batch.length };
   S.expanded = null;
@@ -81,8 +82,9 @@ function takeBack() {
 }
 function finish(ok) {
   if (!S.agent) return;
+  // The server repeats a closed run on every update; it is heard the once.
+  if (S.agent.phase === 'working') cue(ok ? 'success' : 'error');
   S.agent.phase = ok ? 'done' : 'failed';
-  cue(ok ? 'success' : 'error');
   lock(!!ok);
   if (!ok) S.marks.forEach(function (m) { if (m.status === 'served') return; m.status = 'staged'; });
   // The last batch of a session is the cleanup one. There is nothing to
@@ -130,6 +132,7 @@ function endSession() {
   }
   S.ending = 'cleaning';
   lock(true);
+  S.watched = null;
   S.agent = { phase: 'working', served: [], total: batch.length };
   renderIsland();
   try { window.__tailr.transport.send(payload(batch)); }
