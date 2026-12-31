@@ -115,12 +115,15 @@ function drawQuote(n, o, box) {
   }
   var r = quoteRange(o);
   var rects = r ? lineRects(r) : [];
-  var h = '';
-  rects.forEach(function (x) {
-    h += '<i style="transform:translate(' + px(x.left - box.left) + 'px,' + px(x.bottom - box.top) +
-      'px);width:' + px(x.right - x.left) + 'px"></i>';
+  while (lines.children.length > rects.length) lines.lastChild.remove();
+  rects.forEach(function (x, i) {
+    var line = lines.children[i] || lines.appendChild(document.createElement('i'));
+    // Compared first: most frames nothing moved. Set from script, because a
+    // page's policy can refuse a style attribute written in HTML.
+    var css = 'transform:translate(' + px(x.left - box.left) + 'px,' + px(x.bottom - box.top) +
+      'px);width:' + px(x.right - x.left) + 'px';
+    if (line.__css !== css) { line.__css = css; line.style.cssText = css; }
   });
-  if (lines.innerHTML !== h) lines.innerHTML = h;
   var first = rects[0];
   n.__badge.style.left = first ? px(first.left - box.left - 1) + 'px' : '';
   n.__badge.style.top = first ? px(first.top - box.top - 15) + 'px' : '';

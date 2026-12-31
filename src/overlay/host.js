@@ -25,8 +25,21 @@ host.style.cssText = 'all:initial;direction:ltr;position:absolute;top:0;left:0;r
   'border:none;width:100%;height:0;background:transparent;overflow-x:clip;overflow-y:visible;' +
   'overflow-anchor:none;pointer-events:none;z-index:2147483647';
 var root = host.attachShadow({ mode: 'open' });
-root.innerHTML = '<style>' + CSS_TEXT() + '</style><div class="doc"></div><div class="layer"></div>' +
-  '<div class="island" part="island"></div>';
+root.innerHTML = '<div class="doc"></div><div class="layer"></div><div class="island" part="island"></div>';
+/* A sheet made here is not the page's content, so a policy that refuses inline
+   styles does not refuse this one. A <style> is for browsers without them. */
+function dress() {
+  try {
+    var sheet = new CSSStyleSheet();
+    sheet.replaceSync(CSS_TEXT());
+    root.adoptedStyleSheets = [sheet];
+  } catch (e) {
+    var style = document.createElement('style');
+    style.textContent = CSS_TEXT();
+    root.insertBefore(style, root.firstChild);
+  }
+}
+dress();
 var layer, docLayer, island;
 function attachHost() {
   document.documentElement.appendChild(host);

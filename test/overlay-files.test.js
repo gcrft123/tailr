@@ -18,7 +18,7 @@ const needsAcorn = acorn ? {} : { skip: 'acorn is not installed — run npm inst
 
 /** What the overlay takes from the browser. A name that is neither one of these
     nor declared in one of its files is a mistake, or belongs on this list. */
-const BROWSER = new Set(`Array CSS CustomEvent Date JSON Math MutationObserver NaN Node NodeFilter Number Object String WeakMap
+const BROWSER = new Set(`Array CSS CSSStyleSheet CustomEvent Date JSON Math MutationObserver NaN Node NodeFilter Number Object String WeakMap
   addEventListener arguments cancelAnimationFrame clearInterval clearTimeout document getComputedStyle
   getSelection history innerHeight innerWidth isFinite localStorage location matchMedia navigator performance
   removeEventListener requestAnimationFrame scrollX scrollY setInterval setTimeout undefined window`.split(/\s+/));

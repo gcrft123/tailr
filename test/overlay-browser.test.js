@@ -33,6 +33,7 @@ const PAGES = {
   '/': [],
   '/hostile': [CONTENT, HOSTILE],
   '/csp': [CONTENT, '', { 'content-security-policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'" }],
+  '/strict': [CONTENT, '', { 'content-security-policy': "default-src 'self'" }],
   '/shadow': [`<x-card id="host" style="display:block;margin:60px;width:300px"></x-card>
     <script>customElements.define('x-card', class extends HTMLElement { connectedCallback() {
       this.attachShadow({ mode: 'open' }).innerHTML = '<style>div{all:unset;display:block;height:60px}</style><div id="in">Inside</div><input id="field">';
@@ -447,4 +448,25 @@ test('a press that slips off the island does not leave it on the pointer', needs
   await p.frame();
   assert.equal(await p.run(() => document.querySelector('[data-tailr]').shadowRoot.querySelector('.island').style.transform), '');
   assert.equal(await p.in('.island.dragging'), null);
+});
+
+test('a page whose policy refuses inline styles', needsChrome, async (t) => {
+  const p = await review(t, '/strict');
+  await p.comment('#title', 'Still looks right');
+  assert.deepEqual(await p.run(() => {
+    const c = getComputedStyle(document.querySelector('[data-tailr]').shadowRoot.querySelector('.batch'));
+    return [c.backgroundColor, c.borderRadius, c.color];
+  }), ['rgb(11, 11, 12)', '19px', 'rgb(255, 255, 255)']);
+
+  await p.run(() => { const r = document.createRange(); r.setStart(document.querySelector('#terms').firstChild, 4); r.setEnd(document.querySelector('#terms').firstChild, 10);
+    getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.shows('.qchip');
+  await p.clickOn('.qchip', { tailr: true });
+  await p.write('Before');
+  await p.still();
+  const words = await p.run(() => { const r = document.createRange(); r.setStart(document.querySelector('#terms').firstChild, 4); r.setEnd(document.querySelector('#terms').firstChild, 10);
+    const b = r.getBoundingClientRect(); return { x: b.x, w: b.width }; });
+  const line = await p.box('.qlines i', true);
+  near(line.x, words.x, 'the underline starts with the words');
+  near(line.w, words.w, 'and is as long as they are');
 });
