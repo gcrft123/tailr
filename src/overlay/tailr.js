@@ -121,57 +121,6 @@ function watchRoute() {
   addEventListener('hashchange', function () { setTimeout(check, 0); });
 }
 
-/* ── shadow root + styles ──────────────────────────────── */
-var host = document.createElement('div');
-host.setAttribute('data-tailr', '');
-/* The host sits at the document's origin rather than over the viewport, so
-   the marks inside it ride the page's own scroll. The browser scrolls a page
-   off the main thread; anything placed by script over a fixed layer catches
-   up a frame later at best, and on a busy dev build visibly swims behind
-   what it marks. Everything that belongs to the viewport — the island, the
-   composer — is position:fixed inside it, which an untransformed host does
-   not capture.
-
-   It is a viewport wide and no height. Clipping the width keeps a mark on
-   something scrolled sideways out of a carousel from widening the page;
-   nothing Tailr draws may give the host a scrollbar it did not have.
-
-   These also undo the UA stylesheet for a popover. The attribute itself is
-   added only while a modal is open — a popover that is not showing is
-   display:none, and one that is showing on an ordinary page sits in the top
-   layer, where Chromium can swallow the click that would have made the first
-   mark. */
-host.style.cssText = 'position:absolute;top:0;left:0;right:auto;bottom:auto;margin:0;padding:0;' +
-  'border:none;width:100%;height:0;background:transparent;overflow-x:clip;overflow-y:visible;' +
-  'overflow-anchor:none;pointer-events:none;z-index:2147483647';
-var root = host.attachShadow({ mode: 'open' });
-root.innerHTML = '<style>' + CSS_TEXT() + '</style><div class="doc"></div><div class="layer"></div>' +
-  '<div class="island" part="island"></div>';
-var layer, docLayer, island;
-function attachHost() {
-  document.documentElement.appendChild(host);
-  layer = root.querySelector('.layer');
-  docLayer = root.querySelector('.doc');
-  island = root.querySelector('.island');
-}
-
-/* A page that zooms itself with CSS `zoom` on <html> (or on the dialog the
-   host is parked in) zooms the host too, by inheritance. The page's rects
-   already come back zoomed, so every position written from them would be
-   scaled a second time. Cancelling what the host inherits puts it back in
-   the pixels the page is measured in. Browser zoom is not CSS zoom: it
-   scales both sides alike and reads as 1 here. `currentCSSZoom` is missing
-   where zoom is not standardized, and then this leaves the host alone. */
-var inherited = 1;
-function unzoom() {
-  var p = host.parentElement;
-  var z = p && p.currentCSSZoom;
-  if (typeof z !== 'number' || !(z > 0)) z = 1;
-  if (z === inherited) return;
-  inherited = z;
-  host.style.zoom = z === 1 ? '' : String(1 / z);
-}
-
 /* Drawing measures the island and every restored mark, and the first
    measurement on a page that has never been laid out lays out all of it.
    Run while the overlay loads, that held the page's DOMContentLoaded and
@@ -1722,8 +1671,6 @@ function arm(on) {
   renderIsland();
   observeLayout();
 }
-
-function isOurs(el) { return !el || el === host || host.contains(el) || el.closest && el.closest('[data-tailr]'); }
 
 // Modifier+Shift pins a dot to the cursor; it can be dropped anywhere on screen.
 function updateGhost(x, y) {
