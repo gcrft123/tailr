@@ -115,8 +115,8 @@ function buildIsland() {
   island.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && S.expanded) { e.stopPropagation(); setExpanded(null); island.blur(); return; }
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    // a version button is an ordinary button; let it fire its own click
-    if (e.target.closest && e.target.closest('[data-act="pick"]')) return;
+    // a button in here is an ordinary button; let it fire its own click
+    if (e.target.closest && e.target.closest('button')) return;
     var row = e.target.closest && e.target.closest('.li[data-act="edit"]');
     if (row) { e.preventDefault(); e.stopPropagation(); return editMark(row.getAttribute('data-id')); }
     var p = e.target.closest && e.target.closest('[data-pill]');

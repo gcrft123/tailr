@@ -602,3 +602,21 @@ test('one sound for one thing done', needsDom, async (t) => {
   o.tailr.finish(false);
   assert.equal(played.length, 3, 'and none of it once it is turned off');
 });
+
+test('Enter on a button in the island is that button’s', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  await o.comment('#cta');
+  o.compose('Smaller');
+  await o.open();
+  for (const act of ['quit', 'hush', 'drop']) {
+    for (const k of ['Enter', ' ']) {
+      const e = o.key('keydown', k, {}, o.shadow().querySelector(`.batch [data-act="${act}"]`));
+      assert.equal(e.defaultPrevented, false, `${act} is left to be pressed`);
+    }
+  }
+  assert.equal(o.sent.length, 0, 'and nothing is sent instead');
+  assert.equal(o.shadow().querySelector('.composer'), null, 'or opened');
+  o.key('keydown', 'Enter', {}, o.shadow().querySelector('.batch .row'));
+  assert.equal(o.sent.length, 1, 'the pill still answers for itself');
+});
