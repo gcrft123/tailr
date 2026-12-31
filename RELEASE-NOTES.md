@@ -4,6 +4,22 @@ What each Tailr release changes for the people using it, newest first. Each sect
 
 ## Unreleased
 
+If you update Tailr while a session is running, restart Tailr afterward. A session started by an older version can't load the new overlay.
+
+### Fixed
+
+* Tailr keeps its look on apps whose content security policy blocks inline styles, and on pages with sweeping CSS rules that used to change its spacing or opacity.
+* Tailr shows up on apps that replace the whole page as they start.
+* Pressing Enter on End session, Hide marks or a mark's × does what the button says instead of sending your batch.
+* Re-send sends the marks that didn't go through.
+* Cancel ends the run for your agent too, so you can send another batch right away.
+* If the connection drops while your agent finishes, the page catches up when it's back.
+* Ending a session right after a batch finishes asks your agent to take out the versions and sliders you didn't choose.
+* Opening another mark or following a link in your app keeps the note you were writing.
+* Leaving a text edit without changing anything keeps bold words, links and icons.
+* With marking latched on, browser shortcuts like Cmd+R work, and clicking marks the element you reached with the arrow keys.
+* Other: the island no longer sticks to the pointer, a slider's number isn't overwritten while you type it, resetting a slider updates the list, and marks hold still on headers that become fixed.
+
 ## v1.6.0: Comment on selected text, plus faster agent commands and page loads
 
 You can now comment on a few words instead of a whole element. Select them the usual way, without holding the marking key, and press the Comment button that appears. The plugin and MCP server pick up the matching agent instructions when you update. If you set Tailr up with `tailr init`, run `npx -y @gcrft123/tailr init` again so your agent knows what to do with them.

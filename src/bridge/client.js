@@ -1,7 +1,7 @@
 /* Bridge: wires the overlay to the Tailr server.
  *
- * Appended to the overlay by the CLI, so the overlay file stays a pure,
- * transport-agnostic artifact and the demo can still run without a server.
+ * The server puts this after the overlay's own files, which know nothing of how
+ * a batch travels, so the overlay can still run without a server.
  *
  * The server is authoritative about whether a run is open. This file only
  * carries messages: it never decides the state itself.

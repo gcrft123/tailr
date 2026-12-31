@@ -19,6 +19,74 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 [8544f1f] — When an app or framework that checks a request's `Origin` (Next.js server actions, Django's CSRF check, or the app's own) rejects form posts or actions through the proxy, the `start` skill tells the agent to add the review URL to its dev-only allowed origins and tell the reviewer.
 
+[104db6f] — The overlay is 18 files in `src/overlay` instead of one, and the server joins them, in the order `src/server/overlay.js` lists, when a page asks for `/__tailr/overlay.js`. The URL, the script tag and the caching are the same, and there is still no build step.
+
+[104db6f] — A server started by 1.6.0 or earlier reads only `src/overlay/tailr.js`, so one still running when its files are updated in place serves a broken overlay until it is restarted.
+
+[50757b4] — `test/overlay-files.test.js` fails when two overlay files declare the same name, one assigns another's variable, a name is declared nowhere, something is used at load before it is set, or a file is missing from the list. It reads them with `acorn`, a new dev dependency.
+
+[b078a25] — `test/overlay-browser.test.js` runs the overlay in headless Chrome in front of a Tailr server, on pages with hostile CSS, a content security policy, shadow DOM, a dialog, zoom and right-to-left text.
+
+### Fixed
+
+[6f1ac13] — Enter and Space on End session, Hide marks, Got it, a mark's × and the other buttons in the island press that button instead of sending the batch or opening the row.
+
+[3ac2041] — Re-send sends the marks that didn't land. It used to clear the failure and send nothing.
+
+[7884f8f] — Cancel closes the run on the server, so the next batch is accepted. The agent finds out from its next command.
+
+[67cdf23] — An agent still working on a cancelled batch can no longer close the next one. Until it pulls that one, its reports are refused with a message saying the batch was taken back.
+
+[7729ba4] — Send and Cancel pressed in quick succession reach the server in order, and a batch cancelled before it left is not sent.
+
+[7729ba4] — A cleanup batch that another tab cancels ends the session as unfinished instead of waiting on it.
+
+[cfaf913] — Version and slider pills on the page dim and stop taking changes the moment a batch is sent.
+
+[8ac3589] — In the latched mode, an element reached with the arrow keys stays outlined until the pointer moves.
+
+[6f2afb3] — A click after walking with the arrow keys marks the outlined element, not the one under the pointer.
+
+[8c4b9c2] — Page rules such as `* { letter-spacing: 2px }` or `div { opacity: .9 }` no longer reach the overlay.
+
+[6878edc] — Page rules marked `!important` don't reach it either.
+
+[7dea097] — The island no longer follows the pointer after a press that slid off it.
+
+[103ddcb] — The overlay keeps its styles, and the underlines under commented text, on pages whose content security policy has no `'unsafe-inline'` for styles.
+
+[198fb94] — On those pages, an element whose text was edited gets its own styles back.
+
+[b4f7066] — Ending the session before reloading into a finished run hands its undecided versions and sliders back to be taken out, and ending with a run open says on the last card that they are still in the source.
+
+[9950a5d] — Leaving a text edit unchanged, or deleting it, keeps the bold words, links and icons inside the element.
+
+[1ccb89f] — Text that is put back goes into the element's original nodes, so their event listeners keep working.
+
+[3642420] — Cmd and Ctrl shortcuts such as Cmd+R and Ctrl+C reach the browser in the latched mode instead of marking the outlined element.
+
+[391d793] — A run that starts and finishes while the page is disconnected shows as done when it reconnects, instead of staying on "Agent is working".
+
+[391d793] — A finished run plays its sound once, not again on every update or reconnect.
+
+[0db0305] — A slider label with a quote in it, such as `24" glow`, no longer cuts its accessible name short.
+
+[d0fc1ab] — A slider's number field keeps what is being typed when the overlay redraws.
+
+[24fdfe8] — The outline comes back when Shift is released, without waiting for the pointer to move.
+
+[e0df40f] — Dismissing the last card removes the overlay's remaining window listeners and its timer, and gives the app its own `history.pushState` and `replaceState` back.
+
+[c6db75c] — The server keeps serving the last whole overlay when one of its files is missing for a moment, instead of crashing, and passes pages through without the overlay if it has not yet read a whole one.
+
+[bbd46d9] — Opening another mark or changing route keeps a half-written note, and drops a new mark that had nothing written.
+
+[d77d8c3] — Resetting a slider from the list updates its row, and the warning that marks aren't being saved appears right away.
+
+[e808dbd] — The overlay appears on apps that replace the document or its `<html>` element as they start.
+
+[d41e5cd] — A mark on a header that turns fixed after scrolling holds still with it.
+
 ## [1.6.0] — 2026-12-01
 
 A comment could only be about a whole element, so a note on three words of a paragraph reached the agent as a note on the paragraph, and the reviewer had to say in the comment which words they meant.
