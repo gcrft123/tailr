@@ -59,7 +59,7 @@ function editText(el, existing) {
   unpress();
   hideQuoteChip();
   closeTextEdit(false);
-  closeComposer();
+  settleComposer();
 
   var m = existing || markOn(el, 'text');
   var reopening = !!m;

@@ -248,7 +248,7 @@ function watchRoute() {
     // start its marks on a clean count inside a fresh settle window.
     enteredAt = Date.now();
     S.marks.forEach(function (m) { if (m.route === last) m.misses = 0; });
-    closeComposer();
+    settleComposer();
     closeTextEdit(false);
     reconcile(); renderMarks(); renderIsland();
   }

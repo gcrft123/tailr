@@ -8,10 +8,12 @@ var SLIDER_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" a
   '<circle cx="8.5" cy="7" r="1.1" fill="#0B0B0C"/></svg>';
 
 function openComposer(m, anchorRect, editing) {
+  // Asked for by the row of the note that is open.
+  if (composer && composer.mark === m) { composer.el.querySelector('textarea').focus({ preventScroll: true }); return; }
   unpress();
   hideQuoteChip();
   closeTextEdit(true);
-  closeComposer();
+  settleComposer();
   // Editing is reopening: this mark was already made, and the reviewer has
   // come back to it rather than started another.
   if (editing) cue('page');
@@ -194,6 +196,15 @@ function place(c, r) {
   // otherwise stomp the position, flashing the composer at the origin.
   c.style.left = left + 'px';
   c.style.top = top + 'px';
+}
+/* The open note, when something else is about to take its place. What was
+   written is kept; a new mark with nothing written was never made. */
+function settleComposer() {
+  if (!composer) return;
+  var c = composer;
+  if (c.el.querySelector('textarea').value.trim()) return c.commit();
+  closeComposer();
+  if (!c.editing) discard(c.mark, true);
 }
 function closeComposer() {
   if (!composer) return;

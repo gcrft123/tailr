@@ -875,3 +875,45 @@ test('nothing of it is still listening once it has gone', needsDom, async (t) =>
   assert.deepEqual(on.map((x) => x[1]).filter((type) => !['mouseover', 'mouseout'].includes(type)), []);
   assert.equal(o.window.history.pushState, pushState, 'the application has its own history back');
 });
+
+test('a note left for something else keeps what was written', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  const write = (v) => { o.shadow().querySelector('.composer textarea').value = v; };
+  const notes = () => o.payload().marks.map((m) => [m.ref, m.comment]);
+  const openRow = async (ref) => {
+    await o.open();
+    o.act(`.li[title="Edit mark ${ref}"]`);
+    await delay(20);
+  };
+  await o.comment('#cta');
+  o.compose('One');
+  await o.comment('#top');
+  write('Two, half');
+  await openRow('01');
+  assert.deepEqual(notes(), [['01', 'One'], ['02', 'Two, half']]);
+  assert.equal(o.shadow().querySelector('.composer textarea').value, 'One');
+
+  write('One, again');
+  await openRow('02');
+  assert.deepEqual(notes(), [['01', 'One, again'], ['02', 'Two, half']]);
+  o.key('keydown', 'Escape');
+
+  await o.comment('#list');
+  await openRow('01');
+  assert.equal(notes().length, 2, 'a note with nothing in it was never a mark');
+  o.key('keydown', 'Escape');
+
+  await o.comment('#list');
+  const ref = o.payload().marks.at(-1).ref;
+  await openRow(ref);
+  o.compose('Its own row');
+  assert.deepEqual(notes().at(-1), [ref, 'Its own row'], 'its own row brings the reviewer back to it');
+
+  await o.comment('#row-1');
+  write('Leaving');
+  o.window.history.pushState({}, '', '/elsewhere');
+  await delay(20);
+  assert.equal(o.shadow().querySelector('.composer'), null);
+  assert.deepEqual(o.payload().marks.map((m) => [m.route, m.comment]).at(-1), ['/', 'Leaving']);
+});
