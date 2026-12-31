@@ -20,7 +20,7 @@
    frame lays the page out anyway, so the first drawing waits for it and
    shares its layout. Versions are still applied before then: those change
    what the page shows, and the page must not paint the wrong one first. */
-var drawn = false;
+var drawn = false, welcomeTimer = 0;
 function firstFrame() {
   if (drawn || !host.isConnected) return;
   drawn = true;
@@ -43,7 +43,7 @@ function mount() {
   // Usually the settings have already landed and opened it, and this does
   // nothing. The wait is for the run where they are slow, and for the demo,
   // where there is no stream to carry them.
-  setTimeout(maybeWelcome, 400);
+  welcomeTimer = setTimeout(maybeWelcome, 400);
   // Built now, drawn on the first frame: whatever reaches for the island
   // before then finds it there.
   buildIsland();
@@ -195,6 +195,9 @@ window.__tailr = {
     document.removeEventListener('toggle', onToggle, true);
     unwatchModals();
     unwatchLayout();
+    if (unwatchRoute) unwatchRoute();
+    clearTimeout(welcomeTimer);
+    document.removeEventListener('DOMContentLoaded', mount);
     try { if (host.matches(':popover-open')) host.hidePopover(); } catch (err) {}
     document.removeEventListener('mousedown', onDown, true);
     document.removeEventListener('mouseup', onUp, true);
@@ -208,6 +211,7 @@ window.__tailr = {
     document.removeEventListener('pointercancel', onSelUp, true);
     document.removeEventListener('selectionchange', onSelChange);
     removeEventListener('resize', hideQuoteChip);
+    removeEventListener('blur', onWindowBlur);
     hideQuoteChip();
     document.documentElement.removeAttribute('data-tailr-armed');
     S.sets.forEach(function (s) { document.documentElement.removeAttribute(varAttr(s.ref)); });

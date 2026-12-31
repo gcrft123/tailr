@@ -238,10 +238,11 @@ function stopReconcile() { if (reconcileTimer) { clearInterval(reconcileTimer); 
 
 /* A single-page app changes route without a reload, so marks belonging to the
    new route must appear and the old ones must leave. */
+var unwatchRoute = null;
 function watchRoute() {
-  var last = routeKey();
+  var last = routeKey(), over = false;
   function check() {
-    if (routeKey() === last) return;
+    if (over || routeKey() === last) return;
     last = routeKey();
     // A route the reviewer has just walked into is rendering, not missing:
     // start its marks on a clean count inside a fresh settle window.
@@ -251,11 +252,24 @@ function watchRoute() {
     closeTextEdit(false);
     reconcile(); renderMarks(); renderIsland();
   }
-  ['pushState', 'replaceState'].forEach(function (k) {
+  function soon() { setTimeout(check, 0); }
+  var undo = ['pushState', 'replaceState'].map(function (k) {
     var orig = history[k];
-    if (typeof orig !== 'function') return;
-    history[k] = function () { var r = orig.apply(this, arguments); setTimeout(check, 0); return r; };
+    if (typeof orig !== 'function') return function () {};
+    var own = Object.prototype.hasOwnProperty.call(history, k);
+    var ours = history[k] = function () { var r = orig.apply(this, arguments); soon(); return r; };
+    // Something that wrapped it after Tailr did still calls this one, so then it stays.
+    return function () {
+      if (history[k] !== ours) return;
+      if (own) history[k] = orig; else delete history[k];
+    };
   });
-  addEventListener('popstate', function () { setTimeout(check, 0); });
-  addEventListener('hashchange', function () { setTimeout(check, 0); });
+  addEventListener('popstate', soon);
+  addEventListener('hashchange', soon);
+  unwatchRoute = function () {
+    over = true;
+    undo.forEach(function (f) { f(); });
+    removeEventListener('popstate', soon);
+    removeEventListener('hashchange', soon);
+  };
 }

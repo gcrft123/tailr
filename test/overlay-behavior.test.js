@@ -851,3 +851,27 @@ test('the outline comes back when Shift comes up', needsDom, async (t) => {
   await o.frame(); await o.frame();
   assert.equal(outline(), '', 'and is there the next time the key goes down');
 });
+
+test('nothing of it is still listening once it has gone', needsDom, async (t) => {
+  const on = [];
+  const o = await mountOverlay({ before: (w) => {
+    for (const target of [w, w.document]) {
+      const { addEventListener: add, removeEventListener: remove } = target;
+      const same = (type, fn, opts) => (x) => x[0] === target && x[1] === type && x[2] === fn && x[3] === !!(opts?.capture ?? opts);
+      target.addEventListener = (type, fn, opts) => { on.push([target, type, fn, !!(opts?.capture ?? opts)]); add.call(target, type, fn, opts); };
+      target.removeEventListener = (type, fn, opts) => {
+        const i = on.findIndex(same(type, fn, opts));
+        if (i >= 0) on.splice(i, 1);
+        remove.call(target, type, fn, opts);
+      };
+    }
+  } });
+  t.after(() => o.window.close());
+  const { pushState } = o.window.History.prototype;
+  assert.ok(on.length > 20);
+  assert.notEqual(o.window.history.pushState, pushState);
+  o.tailr.destroy();
+  // jsdom's own selector engine listens for these two, to answer :hover.
+  assert.deepEqual(on.map((x) => x[1]).filter((type) => !['mouseover', 'mouseout'].includes(type)), []);
+  assert.equal(o.window.history.pushState, pushState, 'the application has its own history back');
+});

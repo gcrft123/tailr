@@ -246,6 +246,9 @@ function unwatchLayout() {
     document.removeEventListener(t, onLayoutEvent, { capture: true, passive: true });
   });
   try { if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener('loadingdone', unfitAll); } catch (e) {}
+  removeEventListener('resize', unfitAll);
+  removeEventListener('resize', follow);
+  removeEventListener('load', unfitAll);
   if (layoutObs) layoutObs.disconnect();
   layoutObs = null; observing = false;
 }
