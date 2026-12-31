@@ -115,6 +115,7 @@ function maybeWelcome() {
   S.expanded = 'batch';
   renderIsland();
 }
+function welcomeAgain() { welcomeTried = false; learned('welcomed', false); }
 
 /* ── persistence ───────────────────────────────────────── */
 function save() {
@@ -299,6 +300,10 @@ function reconcile() {
   if (changed) { save(); renderMarks(); renderIsland(); }
 }
 
+var reconcileTimer = null;
+function startReconcile() { reconcileTimer = setInterval(reconcile, 700); }
+function stopReconcile() { if (reconcileTimer) { clearInterval(reconcileTimer); reconcileTimer = null; } }
+
 /* A single-page app changes route without a reload, so marks belonging to the
    new route must appear and the old ones must leave. */
 function watchRoute() {
@@ -471,6 +476,12 @@ var root = host.attachShadow({ mode: 'open' });
 root.innerHTML = '<style>' + CSS_TEXT() + '</style><div class="doc"></div><div class="layer"></div>' +
   '<div class="island" part="island"></div>';
 var layer, docLayer, island;
+function attachHost() {
+  document.documentElement.appendChild(host);
+  layer = root.querySelector('.layer');
+  docLayer = root.querySelector('.doc');
+  island = root.querySelector('.island');
+}
 
 /* A page that zooms itself with CSS `zoom` on <html> (or on the dialog the
    host is parked in) zooms the host too, by inheritance. The page's rects
@@ -508,10 +519,7 @@ function firstFrame() {
 }
 
 function mount() {
-  document.documentElement.appendChild(host);
-  layer = root.querySelector('.layer');
-  docLayer = root.querySelector('.doc');
-  island = root.querySelector('.island');
+  attachHost();
   // A mark lives in whichever layer moves the way its element does, so both
   // answer the same gestures.
   [layer, docLayer].forEach(function (l) {
@@ -528,7 +536,7 @@ function mount() {
   buildIsland();
   watchRoute();
   watchLayout();
-  reconcileTimer = setInterval(reconcile, 700);
+  startReconcile();
   requestAnimationFrame(firstFrame);
 }
 
@@ -1195,7 +1203,9 @@ function hush(on) {
   announce(on ? 'Marks hidden.' : 'Marks shown.');
   renderIsland();
 }
-var nodes = {}, vnodes = {}, snodes = {}, reconcileTimer = null, vLeaveT = null;
+var nodes = {};
+var vnodes = {}, vLeaveT = null;
+var snodes = {};
 function renderMarks() {
   if (!drawn) return;
   wake();
@@ -1701,7 +1711,7 @@ var layoutObs = null, observing = false;
 function onLayoutEvent() {
   if (!tracking()) return;
   // What is under a pointer that has not moved changes as the page moves.
-  if (S.armed) aimedX = NaN;
+  if (S.armed) reaim();
   wake();
 }
 function watchLayout() {
@@ -1969,6 +1979,46 @@ function onToggle(e) {
     else openedModals = openedModals.filter(function (d) { return d !== e.target; });
   }
   park();
+}
+/* An application can open a modal without a toggle event: an aria-modal box, or
+   a <dialog> that arrives already open. */
+function watchModals() {
+  if (typeof MutationObserver === 'function') {
+    modalObs = new MutationObserver(function (records) {
+      if (!host.isConnected) { parkSoon(); return; }
+      for (var i = 0; i < records.length; i++) {
+        var rec = records[i];
+        if (rec.type === 'attributes') {
+          var t = rec.target;
+          if (t && t !== host && (t.tagName === 'DIALOG' || t === host.parentNode ||
+              (t.getAttribute && t.getAttribute('aria-modal') === 'true'))) {
+            parkSoon(); return;
+          }
+          continue;
+        }
+        var lists = [rec.addedNodes, rec.removedNodes];
+        for (var a = 0; a < lists.length; a++) {
+          var nodes = lists[a];
+          for (var j = 0; j < nodes.length; j++) {
+            var n = nodes[j];
+            if (!n || n.nodeType !== 1 || n === host) continue;
+            if (n.tagName === 'DIALOG' || (n.getAttribute && n.getAttribute('aria-modal') === 'true') ||
+                (n.querySelector && n.querySelector('dialog[open], [aria-modal="true"]'))) {
+              parkSoon(); return;
+            }
+          }
+        }
+      }
+    });
+    modalObs.observe(document.documentElement, {
+      subtree: true, childList: true, attributes: true,
+      attributeFilter: ['open', 'aria-modal', 'aria-hidden', 'hidden']
+    });
+  }
+}
+function unwatchModals() {
+  if (modalObs) { modalObs.disconnect(); modalObs = null; }
+  if (parkFrame) { cancelAnimationFrame(parkFrame); parkFrame = 0; }
 }
 
 /* ── arming ────────────────────────────────────────────── */
@@ -2423,7 +2473,8 @@ function dropTextEdit() {
    pointer events that caused the render, which is what made it flicker. */
 function staged() { return S.marks.filter(function (m) { return m.status !== 'served'; }); }
 
-var IS = null, leaveT = null, PX = 0, PY = 0, seenPointer = false;
+var IS = null, leaveT = null;
+var PX = 0, PY = 0, seenPointer = false;
 /* keydown/keyup, not the flag on the mouse event. macOS often delivers the
    move while Alt is held with altKey false, or not as mousemove at all, and
    trusting the flag disarmed the outline or left it on the first element. */
@@ -2524,6 +2575,8 @@ function aim(x, y) {
   var el = underPointer(x, y);
   if (el) S.hover = el;
 }
+/* Ask again what is under the pointer at the next frame, though it is where it was. */
+function reaim() { aimedX = NaN; }
 
 var IS_live = null, lastAnnounce = '';
 function announce(msg) {
@@ -3086,7 +3139,7 @@ function shutdown(app) {
   closeComposer();
   closeTextEdit(false);
   S.latched = false; arm(false);
-  if (reconcileTimer) { clearInterval(reconcileTimer); reconcileTimer = null; }
+  stopReconcile();
   S.sets.forEach(function (s) { document.documentElement.removeAttribute(varAttr(s.ref)); });
   S.slides.forEach(function (s) { document.documentElement.removeAttribute(slideAttr(s.ref)); });
   S.ending = 'ended';
@@ -3228,6 +3281,7 @@ function onKeyUp(e) {
   }
   if (e.key === 'Shift') hideGhost();
 }
+function onWindowBlur() { keyHeld = false; if (!S.latched) arm(false); }
 /* The pointer is recorded here and hit-tested once per frame, in tick.
    mousemove and pointermove both land here for the same motion, and a fast
    mouse delivers several of each between two frames; testing on every one
@@ -3243,7 +3297,7 @@ function onMove(e) {
   hideGhost();
   // Asked again next frame even at the same point: a move can be the
   // browser re-reporting a still pointer after the page scrolled under it.
-  aimedX = NaN;
+  reaim();
   wake();
 }
 function showHover(on) {
@@ -3482,38 +3536,7 @@ document.addEventListener('pointermove', onMove, true);
 document.addEventListener('pointerrawupdate', notePointer, true);
 document.addEventListener('beforetoggle', onBeforeToggle, true);
 document.addEventListener('toggle', onToggle, true);
-if (typeof MutationObserver === 'function') {
-  modalObs = new MutationObserver(function (records) {
-    if (!host.isConnected) { parkSoon(); return; }
-    for (var i = 0; i < records.length; i++) {
-      var rec = records[i];
-      if (rec.type === 'attributes') {
-        var t = rec.target;
-        if (t && t !== host && (t.tagName === 'DIALOG' || t === host.parentNode ||
-            (t.getAttribute && t.getAttribute('aria-modal') === 'true'))) {
-          parkSoon(); return;
-        }
-        continue;
-      }
-      var lists = [rec.addedNodes, rec.removedNodes];
-      for (var a = 0; a < lists.length; a++) {
-        var nodes = lists[a];
-        for (var j = 0; j < nodes.length; j++) {
-          var n = nodes[j];
-          if (!n || n.nodeType !== 1 || n === host) continue;
-          if (n.tagName === 'DIALOG' || (n.getAttribute && n.getAttribute('aria-modal') === 'true') ||
-              (n.querySelector && n.querySelector('dialog[open], [aria-modal="true"]'))) {
-            parkSoon(); return;
-          }
-        }
-      }
-    }
-  });
-  modalObs.observe(document.documentElement, {
-    subtree: true, childList: true, attributes: true,
-    attributeFilter: ['open', 'aria-modal', 'aria-hidden', 'hidden']
-  });
-}
+watchModals();
 document.addEventListener('mousedown', onDown, true);
 document.addEventListener('mouseup', onUp, true);
 document.addEventListener('contextmenu', onCtx, true);
@@ -3526,7 +3549,7 @@ document.addEventListener('pointerup', onSelUp, true);
 document.addEventListener('pointercancel', onSelUp, true);
 document.addEventListener('selectionchange', onSelChange);
 addEventListener('resize', hideQuoteChip);
-addEventListener('blur', function () { keyHeld = false; if (!S.latched) arm(false); });
+addEventListener('blur', onWindowBlur);
 
 /* ── public ────────────────────────────────────────────── */
 window.__tailr = {
@@ -3559,7 +3582,7 @@ window.__tailr = {
       learned('tutorialDone', !cfg.tutorial);
       // Asked for back from the agent side, it comes back whole — including
       // the welcome this origin had already been dismissed out of.
-      if (cfg.tutorial) { welcomeTried = false; learned('welcomed', false); }
+      if (cfg.tutorial) welcomeAgain();
       else if (S.teach) { S.teach = false; S.expanded = null; }
     }
     maybeWelcome();
@@ -3636,7 +3659,7 @@ window.__tailr = {
   },
   destroy: function () {
     if (raf !== null) cancelAnimationFrame(raf);
-    if (reconcileTimer) clearInterval(reconcileTimer);
+    stopReconcile();
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('keyup', onKeyUp, true);
     document.removeEventListener('mousemove', onMove, true);
@@ -3644,9 +3667,8 @@ window.__tailr = {
     document.removeEventListener('pointerrawupdate', notePointer, true);
     document.removeEventListener('beforetoggle', onBeforeToggle, true);
     document.removeEventListener('toggle', onToggle, true);
-    if (modalObs) { modalObs.disconnect(); modalObs = null; }
+    unwatchModals();
     unwatchLayout();
-    if (parkFrame) { cancelAnimationFrame(parkFrame); parkFrame = 0; }
     try { if (host.matches(':popover-open')) host.hidePopover(); } catch (err) {}
     document.removeEventListener('mousedown', onDown, true);
     document.removeEventListener('mouseup', onUp, true);
