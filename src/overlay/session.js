@@ -66,6 +66,12 @@ function abandon() {
   S.marks.forEach(function (m) { if (m.status !== 'served') m.status = 'staged'; });
   save(); renderMarks(); renderIsland();
 }
+/* The reviewer's own Cancel. The server holds one run at a time, so it has to
+   hear of this as well or it refuses the next batch. */
+function takeBack() {
+  abandon();
+  window.__tailr.transport.cancel();
+}
 function finish(ok) {
   if (!S.agent) return;
   S.agent.phase = ok ? 'done' : 'failed';

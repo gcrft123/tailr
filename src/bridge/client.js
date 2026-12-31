@@ -15,8 +15,15 @@
   var T = window.__tailr;
 
   var ending = false;
+  var cancelled = Promise.resolve();
 
   T.transport = {
+    /* The reviewer taking a batch back. The next one waits for this to be
+       answered, because the server refuses a batch while a run is open. */
+    cancel: function () {
+      cancelled = fetch(API + 'reset', { method: 'POST' }).catch(function () {});
+    },
+
     /* The last call of a session, and the only one whose failure means the same
        thing as its success: the server is gone either way, so the page ends
        regardless of what comes back. */
@@ -36,10 +43,12 @@
     },
 
     send: function (payload) {
-      fetch(API + 'batch', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload)
+      cancelled.then(function () {
+        return fetch(API + 'batch', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
       }).then(function (r) {
         if (r.ok) return null;
         return r.json().catch(function () { return {}; }).then(function (b) {

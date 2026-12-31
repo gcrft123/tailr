@@ -221,6 +221,8 @@ window.__tailr = {
       if (S.agent) S.agent.error = 'Tailr is not connected to a session.';
       finish(false);
     },
+    // No run was opened anywhere but on this page.
+    cancel: function () {},
     // Nothing to tell, so the page is the only thing left to end.
     exit: function () { shutdown(); },
     // No settings file to reach, so this origin's copy is the whole record.

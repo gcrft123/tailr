@@ -114,6 +114,7 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
     tailr = window.__tailr;
     tailr.transport = {
       send: (batch) => { sent.push(plain(batch)); },
+      cancel: () => {},
       exit: () => { exits.push(Date.now()); },
       tutorialDone: () => { taught.push(Date.now()); }
     };

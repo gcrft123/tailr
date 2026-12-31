@@ -117,3 +117,23 @@ test('the first mark tells the server the walkthrough is over', needsDom, async 
   o.remove('#row-1');
   assert.deepEqual(calls.map((c) => c[0]), ['/__tailr/tutorial-done']);
 });
+
+test('Cancel closes the run on the server before the next batch goes', needsDom, async (t) => {
+  const { o, streams, calls } = await bridged();
+  t.after(() => o.destroy());
+  streams[0].say({});
+  o.remove('#row-1');
+  o.tailr.send();
+  streams[0].say({ run: { id: 'r1', phase: 'working', total: 1, served: [] } });
+  await o.open('agent');
+  o.act('[data-act="abandon"]');
+  assert.equal(o.state.locked, false);
+  o.tailr.send();
+  await delay(10);
+  assert.deepEqual(calls.map(([url]) => url), ['/__tailr/batch', '/__tailr/reset', '/__tailr/batch']);
+
+  // The server forgetting the run is not the reviewer cancelling it.
+  streams[0].say({ run: null });
+  await delay(10);
+  assert.equal(calls.length, 3);
+});

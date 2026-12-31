@@ -415,3 +415,21 @@ test('ending the session takes everything of Tailr’s off the page', needsChrom
   assert.deepEqual(await p.run(() => [document.querySelectorAll('[data-tailr]').length, typeof window.__tailr, localStorage.length,
     [...document.documentElement.attributes].filter((a) => /tailr/.test(a.name)).length]), [0, 'undefined', 0, 0]);
 });
+
+test('a batch taken back can be sent again', needsChrome, async (t) => {
+  const p = await review(t);
+  await p.comment('#card', 'One');
+  await p.clickOn('.batch .row', { tailr: true });
+  await p.until('the run', () => window.__tailr.state.watched === 'r1');
+  await p.still();
+  const a = await p.box('.agent', true);
+  await p.move(a.cx, a.cy);
+  await p.shows('[data-act="abandon"]');
+  await p.still();
+  await p.clickOn('[data-act="abandon"]', { tailr: true });
+  await p.until('the page to be let go', () => !window.__tailr.state.locked);
+  assert.equal((await p.s.api('progress', { ref: '01' })).status, 409, 'the agent is told when it next reports');
+  await p.clickOn('.batch .row', { tailr: true });
+  await p.until('the second run', () => window.__tailr.state.watched === 'r2');
+  assert.equal(p.s.state.run.phase, 'working');
+});
