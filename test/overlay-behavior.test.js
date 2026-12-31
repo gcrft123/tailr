@@ -649,3 +649,19 @@ test('a batch in flight locks the pills on the page, and one that fails lets the
   o.tailr.sync(run({ id: 'r9' }));
   assert.deepEqual(live(), [false, false], 'a run another tab sent locks this one too');
 });
+
+test('where the arrows walk to holds until the pointer moves', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  o.latch();
+  await o.hover('#row-1', { altKey: false });
+  o.key('keydown', 'ArrowRight');
+  o.key('keyup', 'ArrowRight');
+  await o.frame(); await o.frame();
+  assert.equal(o.state.hover.id, 'row-2', 'the key coming up changes nothing');
+  o.document.body.dispatchEvent(new o.window.Event('transitionend', { bubbles: true }));
+  await o.hover('#row-1', { altKey: false });
+  assert.equal(o.state.hover.id, 'row-2', 'nor does the page moving under a still pointer');
+  await o.hover('#row-1', { altKey: false, clientX: 14 });
+  assert.equal(o.state.hover.id, 'row-1');
+});

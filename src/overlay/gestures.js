@@ -38,9 +38,11 @@ var PX = 0, PY = 0, seenPointer = false;
    move while Alt is held with altKey false, or not as mousemove at all, and
    trusting the flag disarmed the outline or left it on the first element. */
 var keyHeld = false, aimedX = NaN, aimedY = NaN;
+var walked = false;   // the outline is where the arrows put it, not under the pointer
 
 function notePointer(e) {
   if (!e || typeof e.clientX !== 'number') return;
+  if (e.clientX !== PX || e.clientY !== PY) walked = false;
   PX = e.clientX; PY = e.clientY; seenPointer = true;
 }
 /* elementFromPoint retargets a shadow hit to the host. Walk past anything
@@ -59,12 +61,16 @@ function underPointer(x, y) {
 }
 function aim(x, y) {
   if (!S.armed || S.ending) return;
-  aimedX = x; aimedY = y;
+  aimedX = x; aimedY = y; walked = false;
   var el = underPointer(x, y);
   if (el) S.hover = el;
 }
-/* Ask again what is under the pointer at the next frame, though it is where it was. */
-function reaim() { aimedX = NaN; }
+/* Ask again what is under the pointer at the next frame, though it is where it
+   was. Not after a walk: the reviewer has moved on from the pointer. */
+function reaim() {
+  if (walked && S.hover && S.hover.isConnected) return;
+  aimedX = NaN;
+}
 
 /* Where a keystroke is actually going. A caret owns the keyboard: Tailr's
    verbs are bare letters and it walks the tree with the arrows, so anything
@@ -135,7 +141,7 @@ function onKeyDown(e) {
   if (k === 'arrowdown' && el.firstElementChild) { S.hover = el.firstElementChild; e.preventDefault(); }
   if (k === 'arrowright' && el.nextElementSibling) { S.hover = el.nextElementSibling; e.preventDefault(); }
   if (k === 'arrowleft' && el.previousElementSibling) { S.hover = el.previousElementSibling; e.preventDefault(); }
-  if (S.hover !== el) wake();
+  if (S.hover !== el) { walked = true; wake(); }
   if (k === 'c') {
     e.preventDefault();
     var existing = markOn(el, 'comment');

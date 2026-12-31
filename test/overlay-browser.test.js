@@ -201,13 +201,10 @@ test('real keys: latch, walk, mark, hide', needsChrome, async (t) => {
   await p.move(title.cx, title.cy);
   await p.until('the outline', () => window.__tailr.state.hover?.id === 'title');
   await p.press('r');
-  await p.still(); await p.frame();   // a page still changing takes the walk back to the pointer
-  await p.frame();
-  await p.keyDown('ArrowRight');
+  await p.press('ArrowRight');
   assert.equal(await p.run(() => window.__tailr.state.hover.id), 'terms', 'one along from it');
   await p.press('c');
   await p.write('Shorter');
-  await p.keyUp('ArrowRight');
   assert.deepEqual((await p.marks()).map((m) => [m.type, m.selector]), [['remove', '#title'], ['comment', '#terms']]);
   await p.press('h');
   assert.equal(await p.run(() => getComputedStyle(document.querySelector('[data-tailr]').shadowRoot.querySelector('.mark')).visibility), 'hidden');
