@@ -432,3 +432,19 @@ test('a batch taken back can be sent again', needsChrome, async (t) => {
   await p.until('the second run', () => window.__tailr.state.watched === 'r2');
   assert.equal(p.s.state.run.phase, 'working');
 });
+
+test('a press that slips off the island does not leave it on the pointer', needsChrome, async (t) => {
+  const p = await review(t);
+  await p.still();
+  const b = await p.box('.batch', true);
+  await p.move(b.cx, b.cy);
+  await p.down();
+  await p.move(300, 200);
+  await p.up();
+  await p.still();
+  await p.move(b.cx, b.cy);
+  await p.move(b.cx - 12, b.cy - 6);
+  await p.frame();
+  assert.equal(await p.run(() => document.querySelector('[data-tailr]').shadowRoot.querySelector('.island').style.transform), '');
+  assert.equal(await p.in('.island.dragging'), null);
+});

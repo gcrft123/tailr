@@ -20,6 +20,8 @@ function bindDrag() {
   });
   island.addEventListener('pointermove', function (e) {
     if (!drag) return;
+    // Let go of somewhere this could not hear it, before the drag had begun.
+    if (!drag.moved && !(e.buttons & 1)) { drag = null; return; }
     var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
     if (!drag.moved && Math.sqrt(dx * dx + dy * dy) > 4) {
       drag.moved = true;
