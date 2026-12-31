@@ -813,3 +813,20 @@ test('a label with a quote in it is still one label', needsDom, async (t) => {
   assert.equal(o.shadow().querySelector('.slide-range').getAttribute('aria-label'), '24" glow');
   assert.equal(text(o, '.slide-lab'), '24" glow');
 });
+
+test('a number being typed is not written over', needsDom, async (t) => {
+  const o = await withSlider();
+  t.after(() => o.destroy());
+  const num = o.shadow().querySelector('.slide-num');
+  num.focus();
+  num.value = '1';
+  o.remove('#row-1');
+  assert.equal(num.value, '1');
+  num.blur();
+  o.remove('#row-2');
+  assert.equal(num.value, '8', 'and goes back to the value showing once it is left');
+  num.focus();
+  num.value = '999';
+  num.dispatchEvent(new o.window.Event('change', { bubbles: true }));
+  assert.equal(num.value, '20', 'a number past the end is put right there and then');
+});

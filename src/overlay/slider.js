@@ -281,6 +281,7 @@ function bindSlidePill(n, s) {
     if (!isFinite(v)) { t.value = cur.showing; return; }
     if (v < cur.min) v = cur.min;
     if (v > cur.max) v = cur.max;
+    t.value = v;
     showSlide(cur, v);
     syncSlideInputs(n, cur, v);
   });
@@ -290,7 +291,7 @@ function syncSlideInputs(n, s, showing) {
   var range = n.querySelector('.slide-range');
   var num = n.querySelector('.slide-num');
   if (range && Number(range.value) !== showing) range.value = showing;
-  if (num && document.activeElement !== num && Number(num.value) !== showing) num.value = showing;
+  if (num && root.activeElement !== num && Number(num.value) !== showing) num.value = showing;
   var keep = n.querySelector('.slide-keep');
   if (keep) keep.classList.toggle('on', typeof s.kept === 'number' && s.kept === showing);
   // The minimized face states the value that was committed, not the one the
