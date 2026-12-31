@@ -700,3 +700,33 @@ test('ending with a run open says what it could not take out', needsDom, async (
   o.tailr.shutdown();
   assert.match(text(o, '.batch .list'), /the version may still be guarded in your source/);
 });
+
+test('text that is put back keeps the markup inside it', needsDom, async (t) => {
+  const was = 'Pay <b>within</b> 30 days';
+  const o = await mountOverlay({ html: `<!doctype html><body><p id="p">${was}</p></body>` });
+  t.after(() => o.destroy());
+  const p = o.at('#p'), bold = o.at('b');
+  const edit = (x) => o.mouse('dblclick', '#p', { clientX: x });
+
+  edit(10);
+  o.key('keydown', 'Escape', {}, p);
+  assert.equal(p.innerHTML, was);
+  assert.equal(o.at('b'), bold, 'untouched text is left alone, down to the node');
+  edit(60);
+  o.key('keydown', 'Enter', {}, p);
+  assert.equal(o.at('b'), bold, 'whichever way the edit is left');
+
+  edit(110);
+  p.textContent = 'Pay now';
+  o.key('keydown', 'Escape', {}, p);
+  assert.equal(p.innerHTML, was);
+  assert.equal(o.state.marks.length, 0);
+
+  edit(160);
+  p.textContent = 'Pay now';
+  o.key('keydown', 'Enter', {}, p);
+  assert.equal(o.payload().marks[0].after, 'Pay now');
+  await o.open();
+  o.act('.li [data-act="drop"]');
+  assert.equal(p.innerHTML, was, 'and dropping the mark from the list puts it back too');
+});

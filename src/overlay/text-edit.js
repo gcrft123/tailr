@@ -32,6 +32,14 @@ function textHost(el) {
   return node;
 }
 
+/* An element's contents as `was`, a copy of it, had them. Nothing is touched
+   when they already are: the nodes are the application's. */
+function putBack(el, was) {
+  if (el.innerHTML === was.innerHTML) return;
+  el.textContent = '';
+  [].forEach.call(was.cloneNode(true).childNodes, function (n) { el.appendChild(n.cloneNode(true)); });
+}
+
 function editText(el, existing) {
   // Re-opening an edit already in progress on this mark is a no-op, not a
   // second editor stacked on the first.
@@ -49,12 +57,15 @@ function editText(el, existing) {
     // A reload puts the host's original string back. Put the staged after on
     // the element before editing so the reviewer sees what they already wrote,
     // and so Escape returns to that rather than wiping the mark.
+    if (!m.was) m.was = el.cloneNode(true);
     if (m.after != null && el.textContent !== m.after) el.textContent = m.after;
     start = el.textContent;
   } else {
     start = el.textContent;
     m = addMark('text', el, { before: start, after: start });
+    m.was = el.cloneNode(true);
   }
+  var was = el.cloneNode(true);
 
   el.setAttribute('data-tailr-editing', '');
   el.contentEditable = 'true';
@@ -98,7 +109,7 @@ function editText(el, existing) {
     });
   }
 
-  textEdit = { mark: m, el: el, bar: bar, start: start, priorStyle: priorStyle, fresh: !reopening };
+  textEdit = { mark: m, el: el, bar: bar, start: start, was: was, priorStyle: priorStyle, fresh: !reopening };
   renderMarks();
 
   function onBlur() {
@@ -110,7 +121,6 @@ function editText(el, existing) {
     if (e.key === 'Escape') {
       e.preventDefault();
       // Abandon this edit session: put the text back to how it began.
-      el.textContent = start;
       closeTextEdit(false);
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); closeTextEdit(true); }
@@ -149,7 +159,7 @@ function closeTextEdit(keep) {
   if (te.bar) te.bar.remove();
   textEdit = null;
   if (!keep) {
-    el.textContent = te.start;
+    putBack(el, te.was);
     // A brand-new mark that never left the original string is not a mark.
     // Quiet because this is the Escape/blur way out, and a key going down is
     // not something Tailr answers.

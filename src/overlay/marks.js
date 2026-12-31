@@ -36,7 +36,10 @@ function discard(m, quiet) {
    already made its own sound; this would be a second one for the same act. */
 function removeMark(id, quiet) {
   var m = S.marks.find(function (x) { return x.id === id; });
-  if (m && m.type === 'text' && m.el && m.before != null) m.el.textContent = m.before;
+  if (m && m.type === 'text' && m.el && m.before != null) {
+    if (m.was) putBack(m.el, m.was);
+    else if (m.el.textContent !== m.before) m.el.textContent = m.before;
+  }
   // Dropping the choice puts the set back to undecided rather than leaving a
   // highlighted version nothing is going to keep.
   if (m && m.type === 'choice') {
