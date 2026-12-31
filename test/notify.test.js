@@ -14,11 +14,13 @@ import { afterClosing, detect, drift, fire, message, rebind, resolve, stale, sup
 
 const THREAD = '01a07c3e-5155-7cb0-b29c-be73b6c3d857';
 
-/** Poll for a file a detached notify command was asked to write. */
+/** Poll for what a detached notify command was asked to write. The shell makes
+    the file before the command has written to it, so an empty one is not it yet. */
 async function appears(path, ms = 4000) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    if (existsSync(path)) return readFileSync(path, 'utf8').trim();
+    const text = existsSync(path) && readFileSync(path, 'utf8').trim();
+    if (text) return text;
     await new Promise((r) => setTimeout(r, 25));
   }
   return null;
