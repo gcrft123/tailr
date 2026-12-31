@@ -88,7 +88,7 @@ function editText(el, existing) {
   var priorStyle = el.getAttribute('style');
   // The mark's own ring already outlines what is being edited; the browser's
   // focus ring for a contenteditable would draw a second one over it.
-  var priorRules = ['user-select', '-webkit-user-select', 'outline-style', 'outline-width', 'outline-color'].map(function (k) {
+  var priorRules = ['user-select', '-webkit-user-select', 'outline', 'outline-style', 'outline-width', 'outline-color'].map(function (k) {
     return [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)];
   });
   el.style.setProperty('user-select', 'text', 'important');
@@ -159,11 +159,11 @@ function placeTextBar(bar, r) {
 }
 
 /* The rules one by one, because a page's policy can keep a style attribute
-   from applying, and then the attribute, so it reads as it did. */
+   from applying, and then the attribute, so it reads as it did. An outline set
+   in part has no shorthand, and one set by a variable has only that. */
 function unstyle(te) {
-  te.priorRules.forEach(function (x) {
-    if (x[1]) te.el.style.setProperty(x[0], x[1], x[2]); else te.el.style.removeProperty(x[0]);
-  });
+  te.priorRules.forEach(function (x) { te.el.style.removeProperty(x[0]); });
+  te.priorRules.forEach(function (x) { if (x[1]) te.el.style.setProperty(x[0], x[1], x[2]); });
   if (te.priorStyle === null) te.el.removeAttribute('style');
   else if (te.el.getAttribute('style') !== te.priorStyle) te.el.setAttribute('style', te.priorStyle);
 }

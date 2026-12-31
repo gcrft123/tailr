@@ -525,10 +525,13 @@ test('a header that becomes fixed takes its mark with it', needsChrome, async (t
   await p.until('it to go back to the page', () => document.querySelector('[data-tailr]').shadowRoot.querySelector('.doc > .mark'));
 });
 
-test('an outline set in part survives a text edit where the policy refuses inline styles', needsChrome, async (t) => {
+for (const [how, set] of [
+  ['set in part', () => { const s = document.querySelector('#title').style; s.outlineStyle = 'dotted'; s.outlineColor = 'red'; }],
+  ['set by a variable', () => { const s = document.querySelector('#title').style; s.setProperty('--ring', 'dotted 2px red'); s.outline = 'var(--ring)'; }],
+]) test(`an outline ${how} survives a text edit where the policy refuses inline styles`, needsChrome, async (t) => {
   const p = await review(t, '/strict');
   const now = () => p.run(() => { const c = getComputedStyle(document.querySelector('#title')); return [c.outlineStyle, c.outlineColor]; });
-  await p.run(() => { const s = document.querySelector('#title').style; s.outlineStyle = 'dotted'; s.outlineColor = 'red'; });
+  await p.run(set);
   const before = await now();
   assert.deepEqual(before, ['dotted', 'rgb(255, 0, 0)']);
   const b = await p.box('#title');
