@@ -166,3 +166,53 @@ test('a run that ends before the server’s answer to the batch arrives', needsD
   assert.equal(o.state.agent.phase, 'failed');
   assert.equal(o.state.locked, false);
 });
+
+test('Send and Cancel pressed faster than the server answers', needsDom, async (t) => {
+  const asked = [];
+  const { o, streams } = await bridged();
+  t.after(() => o.destroy());
+  o.window.fetch = (url) => new Promise((done, fail) => {
+    asked.push({ url: url.split('/').at(-1), fail,
+      ok: (body = {}, status = 200) => { done({ ok: status < 400, status, json: async () => body }); return delay(5); } });
+  });
+  const urls = () => asked.map((a) => a.url);
+  const cancel = async () => { await o.open('agent'); o.act('[data-act="abandon"]'); await delay(5); };
+  streams[0].say({});
+  o.remove('#row-1');
+
+  // Taken back before the server has answered: the Cancel follows the batch.
+  o.tailr.send(); await delay(5);
+  await cancel();
+  assert.deepEqual(urls(), ['batch']);
+  streams[0].say({ run: { id: 'r1', phase: 'working', total: 1, served: [] } });
+  assert.equal(o.state.locked, false, 'the run it opened is on its way out');
+  await asked[0].ok({ id: 'r1', total: 1 });
+  assert.deepEqual(urls(), ['batch', 'reset']);
+
+  // Sent and taken back again before that lands: it never leaves.
+  o.tailr.send(); await cancel();
+  streams[0].say({ run: null });
+  await asked[1].ok();
+  assert.deepEqual(urls(), ['batch', 'reset', 'reset']);
+  await asked[2].ok();
+  assert.equal(o.state.locked, false);
+
+  // The failure of one that was taken back is not the next one's.
+  o.tailr.send(); await delay(5);
+  await cancel();
+  o.tailr.send(); await delay(5);
+  asked[3].fail(new Error('Failed to fetch')); await delay(5);
+  assert.equal(o.state.agent.phase, 'working');
+  await asked[4].ok();
+  await asked[5].ok({ id: 'r3', total: 1 });
+  assert.deepEqual(urls().slice(3), ['batch', 'reset', 'batch']);
+  assert.equal(o.state.watched, 'r3');
+
+  // A Cancel the server refuses: the run is open, and the page says so.
+  const open = { id: 'r3', phase: 'working', total: 1, served: [] };
+  streams[0].say({ run: open });
+  await cancel();
+  assert.equal(o.state.locked, false);
+  await asked[6].ok({}, 500);
+  assert.equal(o.state.locked, true);
+});

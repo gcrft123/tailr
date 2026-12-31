@@ -140,7 +140,7 @@ window.__tailr = {
     if (!run) {
       // the server forgot the run (restarted, or it was reset) — give the
       // batch back rather than sitting locked against nothing
-      if (S.agent && S.agent.phase === 'working') abandon();
+      if (S.agent && S.agent.phase === 'working') { if (S.ending === 'cleaning') quit(true); else abandon(); }
       return;
     }
     // Variations first: a set is built from the mark that asked for it, and

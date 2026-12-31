@@ -15,14 +15,32 @@
   var T = window.__tailr;
 
   var ending = false;
-  var cancelled = Promise.resolve();
   var last = null;   // the run as the stream last told it
 
+  /* What opens or closes a run is asked one at a time, in the order it was
+     pressed: the server refuses a batch while a run is open, and a Cancel has
+     to follow the batch it takes back. Until it is answered the stream may
+     still be telling of the run before. A request that hangs holds the next one
+     up for a few seconds and no longer. */
+  var queue = Promise.resolve(), waiting = 0, press = 0;
+  function inTurn(ask) {
+    waiting++;
+    function over() { waiting--; }
+    queue = queue.then(function () {
+      return Promise.race([ask(), new Promise(function (r) { setTimeout(r, 5000); })]);
+    }).then(over, over);
+  }
+
   T.transport = {
-    /* The reviewer taking a batch back. The next one waits for this to be
-       answered, because the server refuses a batch while a run is open. */
+    /* The reviewer taking a batch back. If the server answers and the run is
+       still open, the page goes back to showing it. */
     cancel: function () {
-      cancelled = fetch(API + 'reset', { method: 'POST' }).catch(function () {});
+      var mine = ++press;
+      inTurn(function () {
+        return fetch(API + 'reset', { method: 'POST' }).then(function () {
+          if (mine === press && last) T.sync(last);
+        });
+      });
     },
 
     /* The last call of a session, and the only one whose failure means the same
@@ -44,25 +62,28 @@
     },
 
     send: function (payload) {
-      cancelled.then(function () {
+      var mine = ++press;
+      inTurn(function () {
+        if (mine !== press) return;   // taken back before it left
         return fetch(API + 'batch', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(payload)
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            if (!r.ok) throw new Error(b.error || ('Tailr server returned ' + r.status));
+            if (!b.id || mine !== press) return;
+            T.sent(b.id);
+            // The stream can be ahead of this answer, with the run already over.
+            if (last && last.id === b.id) T.sync(last);
+          });
+        }).catch(function (err) {
+          if (mine !== press) return;
+          // Report through the overlay's own failure path so the batch comes back
+          // to the user instead of hanging on a send that never landed.
+          if (T.state.agent) T.state.agent.error = err.message;
+          T.finish(false);
         });
-      }).then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (b) {
-          if (!r.ok) throw new Error(b.error || ('Tailr server returned ' + r.status));
-          if (!b.id) return;
-          T.sent(b.id);
-          // The stream can be ahead of this answer, with the run already over.
-          if (last && last.id === b.id) T.sync(last);
-        });
-      }).catch(function (err) {
-        // Report through the overlay's own failure path so the batch comes back
-        // to the user instead of hanging on a send that never landed.
-        if (T.state.agent) T.state.agent.error = err.message;
-        T.finish(false);
       });
     }
   };
@@ -89,7 +110,7 @@
       // server is confirming. Either way there is nothing left to listen to.
       if (data.ending) { ending = true; close(); return T.shutdown(data.app); }
       last = data.run;
-      T.sync(data.run);
+      if (!waiting) T.sync(data.run);
     };
     es.onerror = function () {
       // The dev server restarting takes the stream with it; back off and return.

@@ -793,3 +793,16 @@ test('a finished run said again is not heard again', needsDom, async (t) => {
   }
   assert.deepEqual(played, ['tick', 'bloom', 'success']);
 });
+
+test('a cleanup batch taken back elsewhere does not hold the session', needsDom, async (t) => {
+  const o = await withVersions();
+  t.after(() => o.destroy());
+  await o.open();
+  o.act('[data-act="quit"]');
+  o.act('[data-act="quit-go"]');
+  o.tailr.sync(run({ id: 'r2' }));
+  assert.equal(o.state.ending, 'cleaning');
+  o.tailr.sync(null);
+  assert.equal(o.exits.length, 1);
+  assert.equal(o.state.dirty, true, 'and says the versions are still there');
+});
