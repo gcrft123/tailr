@@ -37,7 +37,9 @@ function discard(m, quiet) {
 function removeMark(id, quiet) {
   var m = S.marks.find(function (x) { return x.id === id; });
   if (m && m.type === 'text' && m.el && m.before != null) {
-    if (m.was) putBack(m.el, m.was);
+    // Only over what the edit left there. The application may have drawn it
+    // again since, in nodes of its own.
+    if (m.was && m.was.el === m.el && m.el.textContent === m.after) putBack(m.el, m.was.inside);
     else if (m.el.textContent !== m.before) m.el.textContent = m.before;
   }
   // Dropping the choice puts the set back to undecided rather than leaving a

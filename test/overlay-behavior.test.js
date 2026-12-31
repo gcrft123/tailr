@@ -751,3 +751,31 @@ test('latched, a shortcut is still the browser’s', needsDom, async (t) => {
   o.key('keydown', 'h', { ctrlKey: true });
   assert.equal(o.state.hush, true);
 });
+
+test('text that is put back is in the nodes the application made', needsDom, async (t) => {
+  const was = 'Pay <b>within</b> thirty days';
+  const o = await mountOverlay({ html: `<!doctype html><body><p id="p">${was}</p></body>` });
+  t.after(() => o.destroy());
+  const p = o.at('#p'), nodes = [...p.childNodes], word = o.at('b').firstChild;
+  const edit = (x) => o.mouse('dblclick', '#p', { clientX: x });
+  const whole = () => {
+    assert.equal(p.innerHTML, was);
+    assert.deepEqual([...p.childNodes].map((n) => nodes.indexOf(n)), [0, 1, 2]);
+    assert.equal(o.at('b').firstChild, word);
+  };
+  edit(10);
+  word.data = 'withi';
+  o.key('keydown', 'Escape', {}, p);
+  whole();
+  edit(60);
+  p.textContent = 'Pay now';
+  o.key('keydown', 'Escape', {}, p);
+  whole();
+  edit(110);
+  p.textContent = 'Pay now';
+  o.key('keydown', 'Enter', {}, p);
+  assert.equal(o.payload().marks[0].after, 'Pay now');
+  await o.open();
+  o.act('.li [data-act="drop"]');
+  whole();
+});

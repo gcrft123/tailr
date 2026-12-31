@@ -32,12 +32,24 @@ function textHost(el) {
   return node;
 }
 
-/* An element's contents as `was`, a copy of it, had them. Nothing is touched
-   when they already are: the nodes are the application's. */
+/* What is inside an element, and the way back to it. The nodes themselves and
+   not copies: they are the application's, which may be listening to them and
+   may go on to change them. */
+function contentsOf(el) {
+  return [].map.call(el.childNodes, function (n) {
+    return n.nodeType === 1 ? { node: n, inside: contentsOf(n) } : { node: n, data: n.data };
+  });
+}
 function putBack(el, was) {
-  if (el.innerHTML === was.innerHTML) return;
-  el.textContent = '';
-  [].forEach.call(was.cloneNode(true).childNodes, function (n) { el.appendChild(n.cloneNode(true)); });
+  var same = el.childNodes.length === was.length && was.every(function (w, i) { return el.childNodes[i] === w.node; });
+  if (!same) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    was.forEach(function (w) { el.appendChild(w.node); });
+  }
+  was.forEach(function (w) {
+    if (w.inside) putBack(w.node, w.inside);
+    else if (w.node.data !== w.data) w.node.data = w.data;
+  });
 }
 
 function editText(el, existing) {
@@ -57,15 +69,15 @@ function editText(el, existing) {
     // A reload puts the host's original string back. Put the staged after on
     // the element before editing so the reviewer sees what they already wrote,
     // and so Escape returns to that rather than wiping the mark.
-    if (!m.was) m.was = el.cloneNode(true);
+    if (!m.was || m.was.el !== el) m.was = { el: el, inside: contentsOf(el) };
     if (m.after != null && el.textContent !== m.after) el.textContent = m.after;
     start = el.textContent;
   } else {
     start = el.textContent;
     m = addMark('text', el, { before: start, after: start });
-    m.was = el.cloneNode(true);
+    m.was = { el: el, inside: contentsOf(el) };
   }
-  var was = el.cloneNode(true);
+  var was = contentsOf(el);
 
   el.setAttribute('data-tailr-editing', '');
   el.contentEditable = 'true';
