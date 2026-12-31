@@ -7,7 +7,7 @@
 function send() {
   var batch = staged();
   if (!batch.length || S.locked) return;
-  S.locked = true;
+  lock(true);
   learned('sent');
   S.agent = { phase: 'working', served: [], total: batch.length };
   S.expanded = null;
@@ -21,6 +21,13 @@ function send() {
     S.agent.error = 'Tailr could not reach the agent bridge.';
     finish(false);
   }
+}
+/* The pills on the page stop taking changes with the island, so they are drawn
+   again whenever this changes. */
+function lock(on) {
+  if (S.locked === on) return;
+  S.locked = on;
+  renderMarks();
 }
 function payload(batch) {
   return {
@@ -76,7 +83,7 @@ function finish(ok) {
   if (!S.agent) return;
   S.agent.phase = ok ? 'done' : 'failed';
   cue(ok ? 'success' : 'error');
-  S.locked = !ok ? false : true;
+  lock(!!ok);
   if (!ok) S.marks.forEach(function (m) { if (m.status === 'served') return; m.status = 'staged'; });
   // The last batch of a session is the cleanup one. There is nothing to
   // reload into afterwards — the reviewer is leaving.
@@ -120,7 +127,7 @@ function endSession() {
     return quit(batch.length > 0);
   }
   S.ending = 'cleaning';
-  S.locked = true;
+  lock(true);
   S.agent = { phase: 'working', served: [], total: batch.length };
   renderIsland();
   try { window.__tailr.transport.send(payload(batch)); }

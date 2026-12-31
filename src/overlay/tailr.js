@@ -146,7 +146,7 @@ window.__tailr = {
     syncVariants(run.variants);
     syncSliders(run.sliders);
     if (run.phase === 'working') {
-      S.locked = true;
+      lock(true);
       S.watched = run.id;
       if (!S.agent || S.agent.phase !== 'working') S.agent = { phase: 'working', served: [], total: run.total };
       S.agent.total = run.total;

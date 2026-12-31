@@ -635,3 +635,17 @@ test('Re-send sends what did not land', needsDom, async (t) => {
   assert.equal(o.state.agent.phase, 'working');
   assert.equal(o.state.locked, true);
 });
+
+test('a batch in flight locks the pills on the page, and one that fails lets them go', needsDom, async (t) => {
+  const o = await withSlider();
+  t.after(() => o.destroy());
+  const live = () => [!o.shadow().querySelector('.slide.locked'), !o.shadow().querySelector('.slide-range').disabled];
+  assert.deepEqual(live(), [true, true]);
+  o.remove('#row-1');
+  o.tailr.send();
+  assert.deepEqual(live(), [false, false]);
+  o.tailr.finish(false);
+  assert.deepEqual(live(), [true, true]);
+  o.tailr.sync(run({ id: 'r9' }));
+  assert.deepEqual(live(), [false, false], 'a run another tab sent locks this one too');
+});
