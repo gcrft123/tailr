@@ -20,25 +20,35 @@
   /* What opens or closes a run is asked one at a time, in the order it was
      pressed: the server refuses a batch while a run is open, and a Cancel has
      to follow the batch it takes back. Until it is answered the stream may
-     still be telling of the run before. A request that hangs holds the next one
-     up for a few seconds and no longer. */
-  var queue = Promise.resolve(), waiting = 0, press = 0;
+     still be telling of the run before, so what it says is held. A request that
+     hangs is given up on, or it could land after the next one. */
+  var queue = Promise.resolve(), waiting = 0, press = 0, held = [];
   function inTurn(ask) {
     waiting++;
-    function over() { waiting--; }
+    var stop = new AbortController();
+    var patience = 0;
+    function over() { clearTimeout(patience); if (!--waiting) held = []; }
     queue = queue.then(function () {
-      return Promise.race([ask(), new Promise(function (r) { setTimeout(r, 5000); })]);
+      patience = setTimeout(function () { stop.abort(); }, 10000);
+      return ask(stop.signal);
     }).then(over, over);
   }
+  function replay(from) { held.splice(0).slice(from).forEach(function (run) { T.sync(run); }); }
 
   T.transport = {
-    /* The reviewer taking a batch back. If the server answers and the run is
-       still open, the page goes back to showing it. */
+    /* The reviewer taking a batch back. If the server refuses, the run is still
+       open and the page goes back to showing it. If it does as asked, its answer
+       says what is open now; the stream may not have, or may be down. */
     cancel: function () {
       var mine = ++press;
-      inTurn(function () {
-        return fetch(API + 'reset', { method: 'POST' }).then(function () {
-          if (mine === press && last) T.sync(last);
+      inTurn(function (signal) {
+        return fetch(API + 'reset', { method: 'POST', signal: signal }).then(function (r) {
+          return r.ok ? r.json().catch(function () { return null; }) : null;
+        }).then(function (now) {
+          if (now && last && last.id === now.closed) { held.push(now.run); last = now.run; }
+          if (mine !== press) return;
+          replay(0);
+          if (!now && last) T.sync(last);
         });
       });
     },
@@ -63,10 +73,11 @@
 
     send: function (payload) {
       var mine = ++press;
-      inTurn(function () {
+      inTurn(function (signal) {
         if (mine !== press) return;   // taken back before it left
         return fetch(API + 'batch', {
           method: 'POST',
+          signal: signal,
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(payload)
         }).then(function (r) {
@@ -75,7 +86,8 @@
             if (!b.id || mine !== press) return;
             T.sent(b.id);
             // The stream can be ahead of this answer, with the run already over.
-            if (last && last.id === b.id) T.sync(last);
+            var at = held.findIndex(function (run) { return run && run.id === b.id; });
+            if (at >= 0) replay(at);
           });
         }).catch(function (err) {
           if (mine !== press) return;
@@ -110,7 +122,7 @@
       // server is confirming. Either way there is nothing left to listen to.
       if (data.ending) { ending = true; close(); return T.shutdown(data.app); }
       last = data.run;
-      if (!waiting) T.sync(data.run);
+      if (waiting) held.push(data.run); else T.sync(data.run);
     };
     es.onerror = function () {
       // The dev server restarting takes the stream with it; back off and return.

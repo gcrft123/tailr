@@ -216,3 +216,55 @@ test('Send and Cancel pressed faster than the server answers', needsDom, async (
   await asked[6].ok({}, 500);
   assert.equal(o.state.locked, true);
 });
+
+test('what the server says while Send or Cancel waits is not missed', needsDom, async (t) => {
+  const asked = [];
+  const { o, streams } = await bridged();
+  t.after(() => o.destroy());
+  o.window.fetch = (url, init) => new Promise((done, fail) => {
+    asked.push({ url: url.split('/').at(-1), signal: init.signal, fail,
+      ok: (body = {}, status = 200) => { done({ ok: status < 400, status, json: async () => body }); return delay(5); } });
+  });
+  const run = (id, over) => ({ id, phase: 'working', total: 1, served: [], ...over });
+  const cancel = async () => { await o.open('agent'); o.act('[data-act="abandon"]'); await delay(5); };
+  streams[0].say({});
+  o.remove('#row-1');
+
+  // Closed by another tab between the server taking it and the page hearing so.
+  o.tailr.send(); await delay(5);
+  streams[0].say({ run: run('r1') });
+  streams[0].say({ run: null });
+  await asked[0].ok({ id: 'r1', total: 1 });
+  assert.equal(o.state.locked, false);
+  assert.equal(o.state.agent, null);
+
+  // Cancelled while the stream is down: the answer is enough.
+  o.tailr.send(); await delay(5);
+  await asked[1].ok({ id: 'r2', total: 1 });
+  streams[0].say({ run: run('r2') });
+  await cancel();
+  await asked[2].ok({ run: null, closed: 'r2' });
+  assert.equal(o.state.locked, false);
+  assert.equal(o.state.agent, null);
+
+  // Never answered: given up on, and the batch comes back.
+  const real = o.window.setTimeout;
+  let giveUp = () => {};
+  o.window.setTimeout = (fn, ms) => (ms === 10000 ? (giveUp = fn, 0) : real.call(o.window, fn, ms));
+  o.tailr.send(); await delay(5);
+  o.window.setTimeout = real;
+  giveUp();
+  assert.equal(asked[3].signal.aborted, true);
+  asked[3].fail(new Error('aborted')); await delay(5);
+  assert.equal(o.state.agent.phase, 'failed');
+
+  // The agent finishing just before the Cancel gets there.
+  o.tailr.send(); await delay(5);
+  await asked[4].ok({ id: 'r4', total: 1 });
+  streams[0].say({ run: run('r4') });
+  await cancel();
+  streams[0].say({ run: run('r4', { phase: 'done', served: ['01'] }) });
+  streams[0].say({ run: null });
+  await asked[5].ok({ run: null, closed: 'r4' });
+  assert.equal(o.state.agent.phase, 'done', 'the page asks for the reload the agent was promised');
+});

@@ -406,8 +406,9 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
 
     if (path === 'reset' && req.method === 'POST') {
       if (state.run && state.run.phase === 'working' && state.run.leasedAt) state.recalled = true;
+      const closed = state.run && state.run.id;
       state.batch = null; state.run = null; publish();
-      return json(res, 200, publicState());
+      return json(res, 200, { ...publicState(), closed });
     }
 
     return json(res, 404, { error: 'Unknown endpoint.' });
