@@ -2,7 +2,9 @@
 
 What each Tailr release changes for the people using it, newest first. Each section is the body of the matching [GitHub Release](https://github.com/gcrft123/tailr/releases), and its heading is that release's title. Every change, including the ones you wouldn't notice, is in [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased: Cancel, Re-send and End session do what they say, and Tailr works on more apps
+## Unreleased
+
+## v1.6.1: Cancel, Re-send and End session do what they say, and Tailr works on more apps
 
 This release fixes 23 bugs. The biggest were in finishing a batch: Cancel left the run open for your agent, so your next batch was refused, and Re-send cleared the marks that failed without sending them. Tailr also appears and looks right on more apps, including ones with a strict content security policy.
 
