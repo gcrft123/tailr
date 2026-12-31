@@ -179,7 +179,7 @@ function renderIsland() {
     S.slides.filter(function (s) { return s.kept === undefined; }).length;
   var needsReload = !!(S.agent && S.agent.phase === 'done');
   var sig = [count, S.locked, S.armed, S.expanded, needsReload, S.teach, S.learn.welcomed, S.hush,
-    S.cfg.tutorial,
+    S.cfg.tutorial, S.storageFailed,
     S.ending, S.dirty, S.app && S.app.target, S.cfg.modifier,
     S.agent ? S.agent.phase : '-', S.agent ? S.agent.served.length : 0,
     /* What each row draws, not merely which rows there are. Reopening a mark
@@ -191,9 +191,10 @@ function renderIsland() {
         '\u0001' + (m.variations || '') + (m.slider ? 's' : '');
     }).join(','),
     S.sets.map(function (s) { return s.id + s.choice; }).join(','),
-    S.slides.map(function (s) { return s.id + s.kept; }).join(',')].join('|');
+    S.slides.map(function (s) { return s.id + s.kept + '\u0001' + s.showing; }).join(',')].join('|');
   if (sig === renderIsland._sig) return;
   renderIsland._sig = sig;
+  var focused = focusedIn(IS.list);
 
   var b0 = IS.batch.getBoundingClientRect();
   var a0 = IS.agent.hidden ? null : IS.agent.getBoundingClientRect();
@@ -239,6 +240,7 @@ function renderIsland() {
   IS.list.innerHTML = S.ending ? endingHtml()
     : teaching ? keyHtml(!S.learn.welcomed) + footerHtml()
     : open ? listHtml() + footerHtml(true) : '';
+  if (focused) focusIn(focused);
 
   if (S.agent && S.ending !== 'ended') {
     var wasHidden = IS.agent.hidden;
@@ -276,6 +278,15 @@ function renderIsland() {
       focusIn('[data-act="dismiss"]');
     }
   }
+}
+/* The button the keyboard is on in there, as what finds it once the list has
+   been written again. */
+function focusedIn(list) {
+  var el = root.activeElement;
+  if (!el || !list.contains(el) || !el.hasAttribute('data-act')) return null;
+  return ['data-act', 'data-id', 'data-slide', 'data-set', 'data-i'].map(function (a) {
+    return el.hasAttribute(a) ? '[' + a + '="' + el.getAttribute(a) + '"]' : '';
+  }).join('');
 }
 function focusIn(sel) {
   var el = IS && IS.list.querySelector(sel);

@@ -917,3 +917,28 @@ test('a note left for something else keeps what was written', needsDom, async (t
   assert.equal(o.shadow().querySelector('.composer'), null);
   assert.deepEqual(o.payload().marks.map((m) => [m.route, m.comment]).at(-1), ['/', 'Leaving']);
 });
+
+test('the open list follows a reset, and a store that stops working', needsDom, async (t) => {
+  const o = await withSlider();
+  t.after(() => o.destroy());
+  const range = o.shadow().querySelector('.slide-range');
+  range.value = 14;
+  range.dispatchEvent(new o.window.Event('input', { bubbles: true }));
+  await o.frame();
+  await o.open();
+  assert.equal(text(o, '.slide-row-val'), '14px');
+  const reset = o.shadow().querySelector('.sli [data-act="reset-slide"]');
+  reset.focus();
+  o.act('.sli [data-act="reset-slide"]');
+  assert.equal(text(o, '.slide-row-val'), '8px');
+  assert.equal(o.shadow().activeElement, o.shadow().querySelector('.sli [data-act="reset-slide"]'), 'the keyboard is still on it');
+
+  const { setItem } = o.window.Storage.prototype;
+  o.window.Storage.prototype.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.doesNotMatch(text(o, '.batch .list'), /saved/);
+  o.act('.sli [data-act="reset-slide"]');
+  assert.match(text(o, '.batch .list'), /saved/);
+  o.window.Storage.prototype.setItem = setItem;
+  o.act('.sli [data-act="reset-slide"]');
+  assert.doesNotMatch(text(o, '.batch .list'), /saved/);
+});
