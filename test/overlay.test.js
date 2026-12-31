@@ -529,7 +529,7 @@ test('a whole paragraph selected is a comment on the paragraph, not what holds i
   o.window.getSelection().removeAllRanges();
   o.window.getSelection().addRange(r);
   o.mouse('mouseup', p, { altKey: false });
-  await delay(150);
+  for (let i = 0; i < 40 && !o.chip(); i++) await delay(25);   // offered 120ms later, or when a busy machine gets to it
   o.chip().dispatchEvent(new o.window.MouseEvent('click', { bubbles: true, cancelable: true }));
   o.compose('Shorter');
   const m = o.payload().marks[0];
