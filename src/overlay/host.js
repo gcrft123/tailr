@@ -17,8 +17,11 @@ host.setAttribute('data-tailr', '');
    added only while a modal is open — a popover that is not showing is
    display:none, and one that is showing on an ordinary page sits in the top
    layer, where Chromium can swallow the click that would have made the first
-   mark. */
-host.style.cssText = 'position:absolute;top:0;left:0;right:auto;bottom:auto;margin:0;padding:0;' +
+   mark.
+
+   The reset comes first, and here as well as in the shadow root's own :host
+   rule: that one loses to any rule of the page's that matches this element. */
+host.style.cssText = 'all:initial;direction:ltr;position:absolute;top:0;left:0;right:auto;bottom:auto;margin:0;padding:0;' +
   'border:none;width:100%;height:0;background:transparent;overflow-x:clip;overflow-y:visible;' +
   'overflow-anchor:none;pointer-events:none;z-index:2147483647';
 var root = host.attachShadow({ mode: 'open' });
