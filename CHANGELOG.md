@@ -37,15 +37,21 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 [67cdf23] — An agent still working on a cancelled batch can no longer close the next one. Until it pulls that one, its reports are refused with a message saying the batch was taken back.
 
+[24b02f1] — That message also tells the agent to wait for the next batch, in the CLI and the MCP tools.
+
 [7729ba4] — Send and Cancel pressed in quick succession reach the server in order, and a batch cancelled before it left is not sent.
 
 [7729ba4] — A cleanup batch that another tab cancels ends the session as unfinished instead of waiting on it.
+
+[caf0589] — A run that finishes or is closed while Send or Cancel is being answered shows as what it is on the page. A request with no answer after 10 seconds is given up on.
 
 [cfaf913] — Version and slider pills on the page dim and stop taking changes the moment a batch is sent.
 
 [8ac3589] — In the latched mode, an element reached with the arrow keys stays outlined until the pointer moves.
 
 [6f2afb3] — A click after walking with the arrow keys marks the outlined element, not the one under the pointer.
+
+[1b6e091] — The arrow keys step over Tailr's own element.
 
 [8c4b9c2] — Page rules such as `* { letter-spacing: 2px }` or `div { opacity: .9 }` no longer reach the overlay.
 
@@ -57,11 +63,15 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 [198fb94] — On those pages, an element whose text was edited gets its own styles back.
 
+[4d88a75] — So does one with only part of an outline set.
+
 [b4f7066] — Ending the session before reloading into a finished run hands its undecided versions and sliders back to be taken out, and ending with a run open says on the last card that they are still in the source.
 
 [9950a5d] — Leaving a text edit unchanged, or deleting it, keeps the bold words, links and icons inside the element.
 
 [1ccb89f] — Text that is put back goes into the element's original nodes, so their event listeners keep working.
+
+[435e28f] — Deleting a reopened text edit after typing in it puts the markup back too.
 
 [3642420] — Cmd and Ctrl shortcuts such as Cmd+R and Ctrl+C reach the browser in the latched mode instead of marking the outlined element.
 
