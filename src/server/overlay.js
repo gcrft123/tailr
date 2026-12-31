@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'overlay');
 
 export const FILES = [
-  'styles', 'state', 'tailr'
+  'styles', 'state', 'address', 'tailr'
 ].map((name) => join(DIR, name + '.js'));
 
 const OPEN = "(function () {\n'use strict';\nif (window.__tailr) return;\n\n";
