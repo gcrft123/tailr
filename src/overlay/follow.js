@@ -260,7 +260,7 @@ function observeLayout() {
   if (want === observing) return;
   if (!layoutObs) layoutObs = new MutationObserver(onLayoutEvent);
   if (want) {
-    layoutObs.observe(document.documentElement,
+    layoutObs.observe(document,
       { subtree: true, childList: true, attributes: true, characterData: true });
   } else layoutObs.disconnect();
   observing = want;

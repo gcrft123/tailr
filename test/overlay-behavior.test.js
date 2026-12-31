@@ -942,3 +942,28 @@ test('the open list follows a reset, and a store that stops working', needsDom, 
   o.act('.sli [data-act="reset-slide"]');
   assert.doesNotMatch(text(o, '.batch .list'), /saved/);
 });
+
+test('an app that replaces the document as it starts still gets an island', needsDom, async (t) => {
+  let once = true;
+  const o = await mountOverlay({ before: (w) => {
+    const raf = w.requestAnimationFrame;
+    w.requestAnimationFrame = (f) => raf.call(w, (now) => {
+      if (once) { once = false; w.document.querySelector('[data-tailr]').remove(); }
+      f(now);
+    });
+  } });
+  t.after(() => o.destroy());
+  await delay(80);
+  assert.ok(o.document.querySelector('[data-tailr]'), 'it is put back');
+  assert.match(text(o, '.batch .row'), /to mark/, 'and drawn');
+
+  const html = o.document.documentElement.cloneNode(true);
+  html.querySelector('[data-tailr]').remove();
+  o.document.documentElement.remove();
+  await delay(40);
+  o.document.appendChild(html);
+  await delay(80);
+  assert.equal(o.document.querySelectorAll('[data-tailr]').length, 1, 'and when it is <html> that is replaced');
+  o.remove('#cta');
+  assert.equal(o.payload().marks.length, 1);
+});

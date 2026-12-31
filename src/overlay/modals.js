@@ -92,8 +92,13 @@ function park() {
     var shell = currentModal();
     var parent = shell || document.documentElement;
     if (parent === host || host.contains(parent)) parent = document.documentElement;
+    if (!parent) return;   // between one <html> and the next
     var moved = !host.isConnected || host.parentNode !== parent;
-    if (moved) { parent.appendChild(host); unzoom(); }
+    if (moved) {
+      parent.appendChild(host); unzoom();
+      // Taken off the page before its first frame, which then had nothing to draw on.
+      if (!drawn) requestAnimationFrame(firstFrame);
+    }
     if (shell) { if (moved || !raised()) raise(); }
     else if (host.hasAttribute('popover')) sink();
   } finally {
@@ -154,7 +159,8 @@ function watchModals() {
         }
       }
     });
-    modalObs.observe(document.documentElement, {
+    // The document and not <html>, which an application can replace.
+    modalObs.observe(document, {
       subtree: true, childList: true, attributes: true,
       attributeFilter: ['open', 'aria-modal', 'aria-hidden', 'hidden']
     });
