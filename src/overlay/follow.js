@@ -40,6 +40,7 @@ function pinned(el) {
   if (pinCache) pinCache.set(el, out);
   return out;
 }
+function forgetPins() { if (pinCache) pinCache = new WeakMap(); }
 /* The element a mark is held by: its own, or for a spot the one it was
    dropped on. A spot held by nothing is a place on the page. */
 function anchorEl(o) {

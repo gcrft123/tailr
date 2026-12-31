@@ -190,7 +190,9 @@ function reconcile() {
   // when the page changes its own zoom.
   unzoom();
   // The tracking loop sleeps when nothing moves, and a few things can move
-  // an element without saying so. One look here catches them.
+  // an element without saying so. One look here catches them, and whether the
+  // element still moves with the page is looked at afresh.
+  forgetPins();
   nudge();
   var changed = false;
   var settling = document.readyState === 'loading' || Date.now() - enteredAt < SETTLE_MS;

@@ -35,6 +35,8 @@ const PAGES = {
   '/hostile': [CONTENT, HOSTILE],
   '/csp': [CONTENT, '', { 'content-security-policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'" }],
   '/strict': [CONTENT, '', { 'content-security-policy': "default-src 'self'" }],
+  '/late': [`<div id="head" style="height:50px;width:100%;top:0"><button id="cta2">Sign up</button></div>${CONTENT}
+    <script>addEventListener('scroll', () => { document.querySelector('#head').style.position = scrollY > 100 ? 'fixed' : ''; });</script>`],
   '/shadow': [`<x-card id="host" style="display:block;margin:60px;width:300px"></x-card>
     <script>customElements.define('x-card', class extends HTMLElement { connectedCallback() {
       this.attachShadow({ mode: 'open' }).innerHTML = '<style>div{all:unset;display:block;height:60px}</style><div id="in">Inside</div><input id="field">';
@@ -507,4 +509,18 @@ test('edited text gets its own styles back where the policy refuses inline ones'
   await p.until('the edit', () => document.querySelector('#title').isContentEditable);
   await p.press('Escape');
   assert.deepEqual(await now(), before);
+});
+
+test('a header that becomes fixed takes its mark with it', needsChrome, async (t) => {
+  const p = await review(t, '/late');
+  await p.comment('#cta2', 'Shorter');
+  const layer = () => p.run(() => document.querySelector('[data-tailr]').shadowRoot.querySelector('.mark').parentNode.className.split(' ')[0]);
+  assert.equal(await layer(), 'doc');
+  await p.run(() => scrollTo(0, 300));
+  await p.until('it to be drawn over the viewport', () => document.querySelector('[data-tailr]').shadowRoot.querySelector('.layer > .mark'));
+  await p.frame(); await p.frame();
+  const [el, ring] = [await p.box('#cta2'), await p.box('.mark', true)];
+  near(ring.y, el.y, 'on its element');
+  await p.run(() => scrollTo(0, 0));
+  await p.until('it to go back to the page', () => document.querySelector('[data-tailr]').shadowRoot.querySelector('.doc > .mark'));
 });
