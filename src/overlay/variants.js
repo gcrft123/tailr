@@ -151,7 +151,7 @@ function tabsHtml(s, cls, focusable) {
       (s.showing === i && s.choice !== i ? ' peek' : '') + '"' +
       (focusable ? '' : ' tabindex="-1"') +
       ' data-act="pick" data-set="' + s.id + '" data-i="' + i + '"' +
-      ' aria-label="Version ' + i + ': ' + esc(setLabel(s, i)).replace(/"/g, '&quot;') + '">' +
+      ' aria-label="Version ' + i + ': ' + esc(setLabel(s, i)) + '">' +
       '<span class="vt-n">' + i + '</span>' +
       '<span class="vt-l"><span>' + esc(setLabel(s, i)) + '</span></span></button>';
   }

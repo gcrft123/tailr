@@ -181,7 +181,7 @@ function rowHtml(m, hidden) {
     '<span class="li-k">' + kindLabel(m.type) + '</span>' +
     // A spot's address is its route, which the header above already names.
     '<span class="li-a">' + (isPoint(m) ? '' : esc(m.address)) + '</span>' +
-    '<span class="li-c" title="' + title.replace(/"/g, '&quot;') + '">' + quote + text + '</span>' +
+    '<span class="li-c" title="' + title + '">' + quote + text + '</span>' +
     (flags ? '<span class="li-f">' + flags + '</span>' : '') +
     '<button class="li-x" data-act="drop" data-id="' + m.id +
     '" aria-label="Remove mark ' + pad(m.n) + '">×</button></div>';

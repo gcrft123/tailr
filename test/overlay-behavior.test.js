@@ -806,3 +806,10 @@ test('a cleanup batch taken back elsewhere does not hold the session', needsDom,
   assert.equal(o.exits.length, 1);
   assert.equal(o.state.dirty, true, 'and says the versions are still there');
 });
+
+test('a label with a quote in it is still one label', needsDom, async (t) => {
+  const o = await withSlider({ label: '24" glow' });
+  t.after(() => o.destroy());
+  assert.equal(o.shadow().querySelector('.slide-range').getAttribute('aria-label'), '24" glow');
+  assert.equal(text(o, '.slide-lab'), '24" glow');
+});

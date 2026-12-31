@@ -202,4 +202,4 @@ function flat(t) { return String(t).replace(/\s+/g, ' ').trim(); }
 
 function px(v) { return Math.round(v * 100) / 100; }
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
-function esc(s) { return String(s == null ? '' : s).replace(/[<>&]/g, function (c) { return ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]; }); }
+function esc(s) { return String(s == null ? '' : s).replace(/[<>&"]/g, function (c) { return ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]; }); }
