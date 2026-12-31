@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { readSession, isAlive, writeSession } from '../server/session.js';
 import { startDetached, stopSession } from '../server/lifecycle.js';
 import { waitForBatch } from '../server/watch.js';
-import { afterClosing, drift } from '../server/notify.js';
+import { afterClosing, drift, refusal } from '../server/notify.js';
 import { applyConfig, configFile, describeConfig, KEYS, readConfig, SETTINGS } from '../server/config.js';
 import { normalizeTarget } from '../server/target.js';
 import { call as request } from '../server/local.js';
@@ -398,7 +398,7 @@ async function runTool(name, args = {}, notify = null) {
       return { text: 'Give the mark\'s ref and at least two labels, one per version.', isError: true };
     }
     const r = await call('variants', { ref: String(args.ref), labels, selector: args.selector });
-    if (!r.ok) return { text: r.data.error || 'Could not register the versions.', isError: true };
+    if (!r.ok) return { text: refusal(r.data, 'mcp') || 'Could not register the versions.', isError: true };
     return { text: `Registered ${labels.length} versions for ${args.ref}. The reviewer picks one ` +
       'on the page after the reload; keeping it comes back as a "choice" mark in a later batch.' };
   }
@@ -417,7 +417,7 @@ async function runTool(name, args = {}, notify = null) {
       unit: args.unit,
       selector: args.selector
     });
-    if (!r.ok) return { text: r.data.error || 'Could not register the slider.', isError: true };
+    if (!r.ok) return { text: refusal(r.data, 'mcp') || 'Could not register the slider.', isError: true };
     return { text: `Registered a slider for ${args.ref}. The reviewer scrubs it on the page after ` +
       'the reload; keeping a value comes back as a "choice" mark with sliderOf and value.' };
   }
@@ -451,7 +451,7 @@ async function runTool(name, args = {}, notify = null) {
     let last = null;
     for (const ref of refs) {
       last = await call('progress', { ref: String(ref) });
-      if (!last.ok) return { text: last.data.error || 'Could not report progress.', isError: true };
+      if (!last.ok) return { text: refusal(last.data, 'mcp') || 'Could not report progress.', isError: true };
     }
     return { text: JSON.stringify(last.data, null, 2) };
   }
@@ -461,14 +461,14 @@ async function runTool(name, args = {}, notify = null) {
      like an ending, so they are the two that most need to. */
   if (name === 'tailr_done') {
     const r = await call('done');
-    if (!r.ok) return { text: r.data.error || 'Could not close the run.', isError: true };
+    if (!r.ok) return { text: refusal(r.data, 'mcp') || 'Could not close the run.', isError: true };
     return { text: 'Run closed. The reviewer has been prompted to reload.\n' +
       `next: ${afterClosing(r.data, 'mcp')}\n` + JSON.stringify(r.data, null, 2) };
   }
 
   if (name === 'tailr_fail') {
     const r = await call('fail', { error: String(args.reason || '').slice(0, 300) });
-    if (!r.ok) return { text: r.data.error || 'Could not close the run.', isError: true };
+    if (!r.ok) return { text: refusal(r.data, 'mcp') || 'Could not close the run.', isError: true };
     return { text: 'Run marked incomplete and the send lock released.\n' +
       `next: ${afterClosing(r.data, 'mcp')}\n` + JSON.stringify(r.data, null, 2) };
   }

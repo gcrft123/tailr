@@ -180,9 +180,9 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
   function unreportable() {
     const open = state.run && state.run.phase === 'working';
     if (state.recalled && !(open && state.run.leasedAt)) {
-      return 'That batch was taken back. Stop working on it, and run: tailr pull if another is waiting.';
+      return { ...publicState(), recalled: true, error: 'The reviewer took that batch back. Stop working on it.' };
     }
-    return open ? null : 'No open run.';
+    return open ? null : { error: 'No open run.' };
   }
 
   async function api(req, res, path) {
@@ -332,7 +332,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
        stream the run does and the overlay keeps them from there. */
     if (path === 'variants' && req.method === 'POST') {
       const body = await readBody(req);
-      if (unreportable()) return json(res, 409, { error: unreportable() });
+      if (unreportable()) return json(res, 409, unreportable());
       const ref = String(body.ref || '').trim();
       const labels = (Array.isArray(body.labels) ? body.labels : [])
         .map((l) => String(l).trim().replace(/\s+/g, ' ').slice(0, 32)).filter(Boolean);
@@ -349,7 +349,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
        the reviewer scrubs after reload. */
     if (path === 'slider' && req.method === 'POST') {
       const body = await readBody(req);
-      if (unreportable()) return json(res, 409, { error: unreportable() });
+      if (unreportable()) return json(res, 409, unreportable());
       const ref = String(body.ref || '').trim();
       const min = Number(body.min);
       const max = Number(body.max);
@@ -376,7 +376,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
 
     if (path === 'progress' && req.method === 'POST') {
       const { ref } = await readBody(req);
-      if (unreportable()) return json(res, 409, { error: unreportable() });
+      if (unreportable()) return json(res, 409, unreportable());
       // A ref that is not in the batch is a typo or a stale number from an
       // earlier run. Saying so beats quietly counting it as landed.
       if (ref && state.batch && !state.batch.marks.some((m) => m.ref === ref)) {
@@ -392,7 +392,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
       // A run that is already closed is not an open run. An agent retrying
       // `done` after a dropped connection has to be told that plainly; the
       // alternative is a 500 it cannot tell apart from a real failure.
-      if (unreportable()) return json(res, 409, { error: unreportable() });
+      if (unreportable()) return json(res, 409, unreportable());
       state.run.phase = path === 'done' ? 'done' : 'failed';
       if (path === 'done' && state.batch) {
         // finishing implies everything landed unless the agent said otherwise

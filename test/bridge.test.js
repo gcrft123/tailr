@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTailr, oneMark } from './helpers.js';
+import { refusal } from '../src/server/notify.js';
 
 test('the round trip: batch → pull → progress → done', async (t) => {
   const s = await startTailr();
@@ -336,7 +337,7 @@ test('a report on a batch taken back does not land on the next one', async (t) =
       ['slider', { ref: '01', min: 0, max: 9 }], ['done'], ['fail', { error: 'x' }]]) {
       const r = await s.api(path, body);
       assert.equal(r.status, 409, path);
-      assert.match(r.body.error, /taken back.*tailr pull/);
+      assert.match(r.body.error, /took that batch back/);
     }
   };
   await refused();
@@ -346,4 +347,18 @@ test('a report on a batch taken back does not land on the next one', async (t) =
   assert.deepEqual(s.state.run.served, []);
   assert.equal((await s.api('pull')).body.id, 'r2');
   assert.equal((await s.api('done')).status, 200, 'the agent that pulled it can close it');
+});
+
+test('an agent whose batch was taken back is told to wait for the next', async (t) => {
+  const s = await startTailr();
+  t.after(() => s.close());
+  await s.api('batch', oneMark());
+  await s.api('pull');
+  await s.api('reset');
+  const { status, body } = await s.api('done');
+  assert.equal(status, 409);
+  assert.equal(body.recalled, true);
+  assert.match(refusal(body), /took that batch back[\s\S]*Run tailr wait again now/);
+  assert.match(refusal(body, 'mcp'), /took that batch back[\s\S]*call tailr_wait again/);
+  assert.equal(refusal({ error: 'No open run.' }), 'No open run.');
 });
