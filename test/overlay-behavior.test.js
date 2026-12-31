@@ -587,8 +587,11 @@ test('one sound for one thing done', needsDom, async (t) => {
   const played = [];
   const o = await mountOverlay({ before: (w) => { w.__tailrCue = { play: (n) => played.push(n) }; } });
   t.after(() => o.destroy());
+  const { now } = o.window.Date;
+  o.window.Date.now = () => 1e12;   // the two land in the same moment, however busy the machine
   o.remove('#row-1');
   o.remove('#row-2');
+  o.window.Date.now = now;
   assert.deepEqual(played, ['tick'], 'a burst of the same thing is heard once');
   o.tailr.send();
   o.tailr.sync(run({ total: 2 }));

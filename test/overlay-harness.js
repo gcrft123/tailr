@@ -207,7 +207,8 @@ export async function mountOverlay({ html = PAGE, url = 'http://localhost:4100/'
       s.removeAllRanges();
       s.addRange(r);
       mouse('mouseup', el, { altKey: false });
-      await delay(150);
+      // The button is offered 120ms after the selection settles, or not at all.
+      for (let i = 0; i < 12 && !shadow().querySelector('.qchip'); i++) await delay(25);
     },
 
     /** Rest the pointer on an element, with the key held or the mode latched.
