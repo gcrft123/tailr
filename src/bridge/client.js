@@ -29,26 +29,27 @@
     var patience = 0;
     function over() { clearTimeout(patience); if (!--waiting) held = []; }
     queue = queue.then(function () {
-      patience = setTimeout(function () { stop.abort(); }, 10000);
+      patience = setTimeout(function () { stop.abort(new Error('The Tailr server did not answer.')); }, 10000);
       return ask(stop.signal);
     }).then(over, over);
   }
   function replay(from) { held.splice(0).slice(from).forEach(function (run) { T.sync(run); }); }
 
   T.transport = {
-    /* The reviewer taking a batch back. If the server refuses, the run is still
-       open and the page goes back to showing it. If it does as asked, its answer
-       says what is open now; the stream may not have, or may be down. */
+    /* The reviewer taking a batch back. If the server refuses or never answers,
+       the run is still open and the page goes back to showing it, unless the
+       stream is down too and there is no server to be held up by. If it does as
+       asked, its answer says what is open now; the stream may not have. */
     cancel: function () {
       var mine = ++press;
       inTurn(function (signal) {
         return fetch(API + 'reset', { method: 'POST', signal: signal }).then(function (r) {
           return r.ok ? r.json().catch(function () { return null; }) : null;
-        }).then(function (now) {
+        }, function () { return null; }).then(function (now) {
           if (now && last && last.id === now.closed) { held.push(now.run); last = now.run; }
           if (mine !== press) return;
           replay(0);
-          if (!now && last) T.sync(last);
+          if (!now && last && es) T.sync(last);
         });
       });
     },
@@ -95,6 +96,7 @@
           // to the user instead of hanging on a send that never landed.
           if (T.state.agent) T.state.agent.error = err.message;
           T.finish(false);
+          replay(0);   // it may have been taken all the same
         });
       });
     }

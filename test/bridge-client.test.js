@@ -268,3 +268,34 @@ test('what the server says while Send or Cancel waits is not missed', needsDom, 
   await asked[5].ok({ run: null, closed: 'r4' });
   assert.equal(o.state.agent.phase, 'done', 'the page asks for the reload the agent was promised');
 });
+
+test('a Send or Cancel that fails leaves the page on what the server last said', needsDom, async (t) => {
+  const asked = [];
+  const { o, streams } = await bridged();
+  t.after(() => o.destroy());
+  o.window.fetch = () => new Promise((done, fail) => {
+    asked.push({ fail: () => { fail(new Error('gone')); return delay(5); } });
+  });
+  const run = { id: 'r1', phase: 'working', total: 1, served: [] };
+  const cancel = async () => { await o.open('agent'); o.act('[data-act="abandon"]'); await delay(5); };
+  streams[0].say({});
+  o.remove('#row-1');
+
+  // Taken by the server, though its answer never came.
+  o.tailr.send(); await delay(5);
+  streams[0].say({ run });
+  await asked[0].fail();
+  assert.equal(o.state.locked, true);
+  assert.equal(o.state.agent.phase, 'working');
+
+  // The run is still open while the server is there to say so.
+  await cancel();
+  await asked[1].fail();
+  assert.equal(o.state.locked, true);
+
+  // With the server gone, Cancel still frees the page.
+  streams[0].onerror();
+  await cancel();
+  await asked[2].fail();
+  assert.equal(o.state.locked, false);
+});
