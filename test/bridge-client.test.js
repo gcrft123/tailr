@@ -294,8 +294,9 @@ test('a Send or Cancel that fails leaves the page on what the server last said',
   assert.equal(o.state.locked, true);
 
   // With the server gone, Cancel still frees the page.
-  streams[0].onerror();
   await cancel();
+  streams[0].say({ run });
+  streams[0].drop();
   await asked[2].fail();
   assert.equal(o.state.locked, false);
 });

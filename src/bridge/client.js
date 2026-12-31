@@ -48,7 +48,7 @@
         }, function () { return null; }).then(function (now) {
           if (now && last && last.id === now.closed) { held.push(now.run); last = now.run; }
           if (mine !== press) return;
-          replay(0);
+          if (now || es) replay(0);
           if (!now && last && es) T.sync(last);
         });
       });
@@ -96,7 +96,7 @@
           // to the user instead of hanging on a send that never landed.
           if (T.state.agent) T.state.agent.error = err.message;
           T.finish(false);
-          replay(0);   // it may have been taken all the same
+          if (last) replay(0);   // it may have been taken all the same
         });
       });
     }
