@@ -363,7 +363,7 @@ function islandClick(e) {
     /* Anything that leaves the page takes its own sound with it, so the two
        that navigate get a short one that finishes before the unload does. */
     if (a === 'reload') { cue('release'); location.reload(); }
-    if (a === 'resend') { cue('bloom'); S.agent = null; S.locked = false; renderIsland(); }
+    if (a === 'resend') { S.agent = null; S.locked = false; renderIsland(); send(); }
     if (a === 'abandon') { cue('page'); abandon(); }
     if (a === 'gotit') { cue('release'); learned('welcomed'); S.teach = false; S.expanded = null; renderIsland(); }
     if (a === 'hush') { clearTimeout(leaveT); hush(!S.hush); }

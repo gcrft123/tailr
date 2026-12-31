@@ -620,3 +620,18 @@ test('Enter on a button in the island is that button’s', needsDom, async (t) =
   o.key('keydown', 'Enter', {}, o.shadow().querySelector('.batch .row'));
   assert.equal(o.sent.length, 1, 'the pill still answers for itself');
 });
+
+test('Re-send sends what did not land', needsDom, async (t) => {
+  const o = await mountOverlay();
+  t.after(() => o.destroy());
+  o.remove('#row-1');
+  o.remove('#row-2');
+  o.tailr.send();
+  o.tailr.sync(run({ total: 2, served: ['01'] }));
+  o.tailr.sync(run({ total: 2, served: ['01'], phase: 'failed' }));
+  await o.open('agent');
+  assert.equal(o.act('[data-act="resend"]').textContent, 'Re-send 1');
+  assert.deepEqual(o.sent.map((b) => b.marks.map((m) => m.ref)), [['01', '02'], ['02']]);
+  assert.equal(o.state.agent.phase, 'working');
+  assert.equal(o.state.locked, true);
+});
