@@ -49,7 +49,9 @@ Splitting it meant reading all of it, which turned up the 23 bugs fixed here. Al
 
 [caf0589] — A run that finishes or is closed while Send or Cancel is being answered shows as what it is on the page. A request with no answer after 10 seconds is given up on.
 
-[52e8ac7] — When Send or Cancel gets no answer, the page shows what the server last said about the run. With the server gone, Cancel still frees the page.
+[52e8ac7] — When Send or Cancel gets no answer, the page shows what the server last said about the run.
+
+[3a79f60] — With the server gone, Cancel still frees the page.
 
 [cfaf913] — Version and slider pills on the page dim and stop taking changes the moment a batch is sent.
 
