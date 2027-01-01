@@ -86,7 +86,7 @@ function announce(msg) {
 function buildIsland() {
   island.innerHTML = '';
   var agent = document.createElement('div');
-  agent.className = 'pill agent'; agent.hidden = true;
+  agent.className = 'pill agent'; agent.hidden = true; agent.tabIndex = 0;
   agent.innerHTML = '<div class="ainner"><div class="aico"></div><div class="body"></div></div>';
   var batch = document.createElement('div');
   batch.className = 'pill batch';
@@ -102,7 +102,10 @@ function buildIsland() {
   // Focus opens the panel too, so the list is reachable without a pointer.
   island.addEventListener('focusin', function (e) {
     var p = e.target.closest && e.target.closest('[data-pill]');
-    if (p) setExpanded(p.getAttribute('data-pill'));
+    // Pressed with the pointer, a pill does not keep the keyboard: the next
+    // Space or Enter is the page's.
+    if (e.target === p && !refocusing && !p.matches(':focus-visible')) return p.blur();
+    if (p && !refocusing) setExpanded(p.getAttribute('data-pill'));
     peek(e.target);
   });
   // Reaching a version — by pointer or by focus — shows it on the page. The
@@ -113,6 +116,11 @@ function buildIsland() {
   });
   island.addEventListener('focusout', function (e) {
     if (e.target.closest && e.target.closest('.vt')) peek(null);
+    // Tabbed out of, a panel closes as it does when the pointer leaves it.
+    clearTimeout(leaveT);
+    leaveT = setTimeout(function () {
+      if (S.expanded && !root.activeElement && !inside(IS[S.expanded])) setExpanded(null);
+    }, 0);
   });
   island.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && S.expanded) { e.stopPropagation(); setExpanded(null); island.blur(); return; }
@@ -124,6 +132,8 @@ function buildIsland() {
     var p = e.target.closest && e.target.closest('[data-pill]');
     if (!p) return;
     e.preventDefault(); e.stopPropagation();
+    // Held down on what was here before it: the focus came to the pill, the press did not.
+    if (e.repeat) return;
     if (p.getAttribute('data-pill') === 'batch') islandClick({ target: p.querySelector('.row') || p });
     else setExpanded(S.expanded === 'agent' ? null : 'agent');
   });
@@ -194,7 +204,7 @@ function renderIsland() {
     S.slides.map(function (s) { return s.id + s.kept + '\u0001' + s.showing; }).join(',')].join('|');
   if (sig === renderIsland._sig) return;
   renderIsland._sig = sig;
-  var focused = focusedIn(IS.list);
+  var focused = focusedIn();
 
   var b0 = IS.batch.getBoundingClientRect();
   var a0 = IS.agent.hidden ? null : IS.agent.getBoundingClientRect();
@@ -240,7 +250,6 @@ function renderIsland() {
   IS.list.innerHTML = S.ending ? endingHtml()
     : teaching ? keyHtml(!S.learn.welcomed) + footerHtml()
     : open ? listHtml() + footerHtml(true) : '';
-  if (focused) focusIn(focused);
 
   if (S.agent && S.ending !== 'ended') {
     var wasHidden = IS.agent.hidden;
@@ -256,8 +265,14 @@ function renderIsland() {
     if (wasHidden) a0 = { width: 0, height: 38 };
   } else {
     IS.agent.hidden = true;
+    IS.abody.innerHTML = '';
     IS.aicoPhase = null;
   }
+
+  // Nothing to do here, and it is not a stop on the way through the page.
+  if (dormant) IS.batch.removeAttribute('tabindex');
+  else IS.batch.tabIndex = 0;
+  if (focused) refocus(focused);
 
   morph(IS.batch, b0);
   if (!IS.agent.hidden) morph(IS.agent, a0);
@@ -279,14 +294,30 @@ function renderIsland() {
     }
   }
 }
-/* The button the keyboard is on in there, as what finds it once the list has
-   been written again. */
-function focusedIn(list) {
+/* The button the keyboard is on, as what finds it once the island has been
+   written again, and the pill it is in. */
+function focusedIn() {
   var el = root.activeElement;
-  if (!el || !list.contains(el) || !el.hasAttribute('data-act')) return null;
-  return ['data-act', 'data-id', 'data-slide', 'data-set', 'data-i'].map(function (a) {
-    return el.hasAttribute(a) ? '[' + a + '="' + el.getAttribute(a) + '"]' : '';
-  }).join('');
+  if (!el || !island.contains(el) || !el.hasAttribute('data-act')) return null;
+  return {
+    sel: ['data-act', 'data-id', 'data-slide', 'data-set', 'data-i'].map(function (a) {
+      return el.hasAttribute(a) ? '[' + a + '="' + el.getAttribute(a) + '"]' : '';
+    }).join(''),
+    pill: el.matches(':focus-visible') && el.closest('.pill')
+  };
+}
+/* Back where the keyboard was. What it was on can be gone, with its row or its
+   panel, and then it is on the pill rather than at the top of the page. */
+function refocus(was) {
+  var el = island.querySelector(was.sel) || was.pill && (was.pill.hidden ? IS.batch : was.pill);
+  if (el) giveBack(el);
+}
+/* Focus put back rather than moved: it opens nothing. */
+var refocusing = false;
+function giveBack(el) {
+  refocusing = true;
+  try { el.focus({ preventScroll: true }); } catch (e) {}
+  refocusing = false;
 }
 function focusIn(sel) {
   var el = IS && IS.list.querySelector(sel);

@@ -241,6 +241,58 @@ test('real keys: latch, walk, mark, hide', needsChrome, async (t) => {
   assert.equal(await p.run(() => window.__tailr.state.hush), false);
 });
 
+test('the keyboard alone: into the island, through the list, send, and out', needsChrome, async (t) => {
+  const p = await review(t);
+  const on = () => p.run(() => document.querySelector('[data-tailr]').shadowRoot.activeElement?.className ?? null);
+  const open = () => p.in('.batch', 'className').then((c) => / open/.test(c));
+  const tabIn = async () => { await p.run(() => document.querySelector('#cta').focus()); await p.press('Tab'); };
+  await tabIn();
+  assert.equal(await on(), null, 'with nothing staged it is not a stop');
+
+  for (const sel of ['#title', '#card']) await p.comment(sel, 'Bolder');
+  await p.move(500, 20);
+  await p.still();
+  await tabIn();
+  assert.match(await on(), /batch/);
+  assert.equal(await open(), true, 'reaching it opens the list');
+  await p.still();
+  assert.equal(await p.run(() => getComputedStyle(document.querySelector('[data-tailr]').shadowRoot.activeElement).outlineStyle), 'solid', 'and it shows where the keyboard is');
+  await p.press('Tab');
+  assert.match(await on(), /\bli\b/);
+  await p.press('Enter');
+  await p.write(' and blue');
+  assert.match(await on(), /batch/, 'the keyboard comes back from the note');
+  await tabIn();
+  await p.still();
+  await p.press('Tab'); await p.press('Tab');
+  assert.match(await on(), /li-x/);
+  await p.press('Enter');
+  assert.equal((await p.marks()).length, 1, 'the row’s × was pressed');
+  assert.match(await on(), /batch/, 'and the keyboard is still in the island');
+  await p.press('Tab');
+  await p.press('Escape');
+  assert.equal(await open(), false);
+  assert.match(await on(), /batch/, 'closing the list keeps it there too');
+  await p.press('Enter');
+  await p.until('the server to have it', () => window.__tailr.state.watched === 'r1');
+
+  await p.run(() => document.querySelector('#cta').focus());
+  await p.clickOn('.batch .row', { tailr: true });
+  assert.equal(await on(), null, 'a click leaves the keyboard with the page');
+  await p.move(500, 20);
+  await tabIn();
+  assert.match(await on(), /agent/, 'the run is a stop as well');
+  await p.press('Tab');
+  assert.match(await p.in('.agent', 'className'), / open/);
+  await p.press('Enter');
+  await p.until('Cancel to take the batch back', () => !window.__tailr.state.agent);
+  assert.match(await on(), /batch/);
+  await tabIn();
+  assert.equal(await open(), true);
+  await p.run(() => document.querySelector('#cta').focus());
+  await p.gone('.batch.open');
+});
+
 test('versions: reach for one, keep one, and it is still kept after a reload', needsChrome, async (t) => {
   const p = await review(t);
   await p.comment('#card', 'Three ways');

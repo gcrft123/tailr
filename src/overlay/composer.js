@@ -37,7 +37,7 @@ function openComposer(m, anchorRect, editing) {
   place(c, anchorRect);
   layer.appendChild(c);
   var original = m.comment;
-  var returnFocus = document.activeElement;
+  var returnFocus = root.activeElement || document.activeElement;
   composer = { el: c, mark: m, editing: !!editing, original: original,
                returnFocus: returnFocus, commit: function () { commit(); } };
   renderMarks();
@@ -211,9 +211,7 @@ function closeComposer() {
   var back = composer.returnFocus;
   composer.el.remove(); composer = null;
   renderMarks();
-  if (back && back.isConnected && typeof back.focus === 'function') {
-    try { back.focus({ preventScroll: true }); } catch (e) {}
-  }
+  if (back && back.isConnected && typeof back.focus === 'function') giveBack(back);
 }
 function placeholderFor(t) {
   return { comment: 'What should change here?', remove: 'Why remove it? (optional)',
