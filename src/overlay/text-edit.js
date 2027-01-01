@@ -139,6 +139,11 @@ function editText(el, existing) {
       closeTextEdit(false);
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); closeTextEdit(true); }
+    // A button takes Space as a press of itself, and the space is lost.
+    if (e.key === ' ' && !e.isComposing && el.closest('button, summary')) {
+      e.preventDefault();
+      document.execCommand('insertText', false, ' ');
+    }
   }
   el.addEventListener('blur', onBlur);
   el.addEventListener('keydown', onKey);
