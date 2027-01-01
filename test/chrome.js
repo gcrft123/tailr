@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { drive } from './page.js';
 
 const CHROME = [
   process.env.CHROME,
@@ -24,7 +25,7 @@ if (!CHROME && process.env.CI) {
     'Install it, or set CHROME to where it is.'
   );
 }
-export const needsChrome = CHROME ? {} : { skip: 'Chrome is not installed (set CHROME to its path)' };
+export const needsBrowser = CHROME ? {} : { skip: 'Chrome is not installed (set CHROME to its path)' };
 
 export const ALT = 1, CTRL = 2, META = 4, SHIFT = 8;
 
@@ -35,7 +36,7 @@ const KEYS = {
   ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39]
 };
 
-export async function launchChrome({ width = 1000, height = 700 } = {}) {
+export async function launch({ width = 1000, height = 700 } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'tailr-chrome-'));
   const args = [
     '--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`,
@@ -121,86 +122,21 @@ function makePage(cdp, errors, dispose) {
     return result.value;
   }
 
-  /** Wait for something to become true in the page, rather than for a while. */
-  async function until(what, fn, ...args) {
-    const deadline = Date.now() + 5000;
-    for (;;) {
-      let v;
-      // A page that is navigating has no context to ask in yet.
-      try { v = await run(fn, ...args); } catch (e) { if (Date.now() > deadline) throw e; }
-      if (v) return v;
-      if (Date.now() > deadline) throw new Error(`waited 5s for ${what}`);
-      await new Promise((r) => setTimeout(r, 15));
-    }
-  }
-
   const mouse = (type, extra = {}) => cdp('Input.dispatchMouseEvent',
     { type, x: at.x, y: at.y, modifiers: mods, buttons, ...extra });
 
-  const page = {
-    cdp, run, until, errors,
+  return drive({
+    cdp, run, errors,
     close: dispose,
-
-    async goto(url) {
-      await cdp('Page.navigate', { url });
-      await until('the page to load', (u) => document.readyState === 'complete' && location.href.startsWith(u), url);
-    },
-    /** Load a page and wait for the overlay on it to have drawn itself. */
-    async review(url) {
-      await page.goto(url);
-      await page.ready();
-    },
-    async reload() {
-      await run(() => { window.__stale = true; });
-      await cdp('Page.reload');
-      await until('the reload', () => !window.__stale && document.readyState === 'complete');
-      await page.ready();
-    },
-    ready: () => until('the overlay to draw', () => {
-      const h = document.querySelector('[data-tailr]');
-      return h && window.__tailr.state.sessionId && h.shadowRoot.querySelector('.row')?.childElementCount;
-    }),
-
-    /** Two frames: one for the overlay's loop to run, one to see what it did. */
-    frame: () => run(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))),
-
-    /** Where something is on screen. `tailr` looks inside the overlay. */
-    box: (sel, tailr = false) => run((s, inside) => {
-      const root = inside ? document.querySelector('[data-tailr]').shadowRoot : document;
-      const n = root.querySelector(s);
-      if (!n) return null;
-      const r = n.getBoundingClientRect();
-      return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
-    }, sel, tailr),
+    navigate: (url) => cdp('Page.navigate', { url }),
+    refresh: () => cdp('Page.reload'),
 
     async move(x, y) { at = { x, y }; await mouse('mouseMoved', { button: held }); },
-    async down(button = 'left') {
+    async down(button = 'left', count = 1) {
       buttons = { left: 1, right: 2, middle: 4 }[button]; held = button;
-      await mouse('mousePressed', { button, clickCount: 1 });
+      await mouse('mousePressed', { button, clickCount: count });
     },
-    async up(button = 'left') { buttons = 0; held = 'none'; await mouse('mouseReleased', { button, clickCount: 1 }); },
-    async click(x, y, { button = 'left', count = 1 } = {}) {
-      await page.move(x, y);
-      for (let i = 1; i <= count; i++) {
-        await mouse('mousePressed', { button, clickCount: i, buttons: button === 'right' ? 2 : 1 });
-        await mouse('mouseReleased', { button, clickCount: i, buttons: 0 });
-      }
-    },
-    async clickOn(sel, { tailr = false, ...opts } = {}) {
-      const b = await page.box(sel, tailr);
-      if (!b) throw new Error(`nothing on the page matches ${sel}`);
-      await page.click(b.cx, b.cy, opts);
-    },
-    async drag(from, to, steps = 6) {
-      await page.move(from.x, from.y);
-      await page.down();
-      // A hand starts slowly: the first move is still on the thing it grabbed.
-      await page.move(from.x + Math.sign(to.x - from.x) * 6, from.y + Math.sign(to.y - from.y) * 6);
-      for (let i = 1; i <= steps; i++) {
-        await page.move(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps);
-      }
-      await page.up();
-    },
+    async up(button = 'left', count = 1) { buttons = 0; held = 'none'; await mouse('mouseReleased', { button, clickCount: count }); },
 
     async keyDown(key) {
       if (key === 'Alt') mods |= ALT;
@@ -220,13 +156,11 @@ function makePage(cdp, errors, dispose) {
       const [code, vk] = KEYS[key] || ['Key' + key.toUpperCase(), key.toUpperCase().charCodeAt(0)];
       await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers: mods });
     },
-    async press(key) { await page.keyDown(key); await page.keyUp(key); },
     type: (text) => cdp('Input.insertText', { text }),
 
     async screenshot() {
       const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
       return Buffer.from(data, 'base64');
     }
-  };
-  return page;
+  });
 }

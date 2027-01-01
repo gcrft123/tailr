@@ -1,10 +1,12 @@
 /* The overlay in a real browser, in front of a real Tailr server: where its
    pieces land, what a real pointer and keyboard do to it, and what the page it
-   is a guest on can do to it. See test/chrome.js. */
+   is a guest on can do to it. */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchChrome, needsChrome } from './chrome.js';
 import { startTailr, startUpstream } from './helpers.js';
+
+// Chrome, unless overlay-webkit.test.js or overlay-firefox.test.js is asking.
+const { launch, needsBrowser } = await import(process.env.ENGINE ? './playwright.js' : './chrome.js');
 
 const CONTENT = `
   <header id="bar" style="position:sticky;top:0;height:40px;background:#eee"><b id="brand">Northwind</b></header>
@@ -47,24 +49,24 @@ const PAGES = {
   '/far': ['<div style="height:5000px"></div><h2 id="far" style="margin:0;height:30px">Terms</h2><div style="height:600px"></div>']
 };
 
-let chrome, upstream;
+let browser, upstream;
 before(async () => {
-  if (needsChrome.skip) return;
+  if (needsBrowser.skip) return;
   upstream = await startUpstream((req, res) => {
     const [body, head, headers] = PAGES[req.url.split('?')[0]] || PAGES['/'];
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers });
     res.end(page(body, head));
   });
-  chrome = await launchChrome();
+  browser = await launch();
 });
 after(async () => {
-  if (chrome) await chrome.close();
+  if (browser) await browser.close();
   if (upstream) await upstream.close();
 });
 
 async function review(t, path = '/') {
   const s = await startTailr(upstream.url, { config: { tutorial: false } });
-  const p = await chrome.page();
+  const p = await browser.page();
   t.after(async () => {
     assert.deepEqual(p.errors, [], 'nothing threw in the page');
     await p.close();
@@ -78,8 +80,11 @@ async function review(t, path = '/') {
     shows: (sel) => p.until(sel, (q) => !!document.querySelector('[data-tailr]').shadowRoot.querySelector(q), sel),
     gone: (sel) => p.until(`${sel} to go`, (q) => !document.querySelector('[data-tailr]').shadowRoot.querySelector(q), sel),
     /** Wait for whatever is animating in the overlay to land. */
-    still: () => p.until('the overlay to settle', () =>
-      document.querySelector('[data-tailr]').shadowRoot.getAnimations().every((a) => a.effect.getTiming().iterations === Infinity || a.playState !== 'running')),
+    async still() {
+      await p.until('the overlay to settle', () =>
+        document.querySelector('[data-tailr]').shadowRoot.getAnimations().every((a) => a.effect.getTiming().iterations === Infinity || a.playState !== 'running'));
+      await p.frame();   // WebKit says so a frame before it draws the end of one
+    },
     async write(text) {
       await p.until('the note to take the caret', () =>
         document.querySelector('[data-tailr]')?.shadowRoot.activeElement?.tagName === 'TEXTAREA');
@@ -106,7 +111,7 @@ async function review(t, path = '/') {
 }
 const near = (a, b, what, by = 1.01) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} is not within ${by} of ${b}`);
 
-test('hold the key, point, click, write, send, and hear back', needsChrome, async (t) => {
+test('hold the key, point, click, write, send, and hear back', needsBrowser, async (t) => {
   const p = await review(t);
   await p.keyDown('Alt');
   const card = await p.box('#card');
@@ -145,7 +150,7 @@ test('hold the key, point, click, write, send, and hear back', needsChrome, asyn
   assert.equal(await p.in('.row'), 'Hold Alt to mark');
 });
 
-test('a mark rides its element: the page scrolling, a sticky header, a reflow', needsChrome, async (t) => {
+test('a mark rides its element: the page scrolling, a sticky header, a reflow', needsBrowser, async (t) => {
   const p = await review(t);
   await p.comment('#title', 'Bigger');
   await p.comment('#brand', 'Smaller');
@@ -168,7 +173,7 @@ test('a mark rides its element: the page scrolling, a sticky header, a reflow', 
   await on();
 });
 
-test('select words with the mouse and comment on them', needsChrome, async (t) => {
+test('select words with the mouse and comment on them', needsBrowser, async (t) => {
   const p = await review(t);
   const b = await p.box('#terms');
   await p.drag({ x: b.x + 2, y: b.y + 12 }, { x: b.x + 80, y: b.y + 36 });
@@ -186,7 +191,7 @@ test('select words with the mouse and comment on them', needsChrome, async (t) =
   assert.deepEqual([m.type, m.selector, m.quote], ['comment', '#terms', picked]);
 });
 
-test('double-click edits the text on the page itself', needsChrome, async (t) => {
+test('double-click edits the text on the page itself', needsBrowser, async (t) => {
   const p = await review(t);
   await p.keyDown('Alt');
   await p.clickOn('#title', { count: 2 });
@@ -200,7 +205,7 @@ test('double-click edits the text on the page itself', needsChrome, async (t) =>
   assert.deepEqual(await p.marks(), []);
 });
 
-test('spaces typed into the page’s text are spaces', needsChrome, async (t) => {
+test('spaces typed into the page’s text are spaces', needsBrowser, async (t) => {
   const p = await review(t);
   const edit = async (sel, ...keys) => {
     await p.keyDown('Alt');
@@ -220,7 +225,7 @@ test('spaces typed into the page’s text are spaces', needsChrome, async (t) =>
   assert.deepEqual(await edit('#title', 'ArrowRight', ' ', '0', ' '), ['Due 30\u00a0days 0 ', 'Due 30\u00a0days 0 '], 'one the text already had is kept');
 });
 
-test('real keys: latch, walk, mark, hide', needsChrome, async (t) => {
+test('real keys: latch, walk, mark, hide', needsBrowser, async (t) => {
   const p = await review(t);
   await p.press('Alt'); await p.press('Alt');
   assert.equal(await p.run(() => window.__tailr.state.latched), true);
@@ -241,7 +246,7 @@ test('real keys: latch, walk, mark, hide', needsChrome, async (t) => {
   assert.equal(await p.run(() => window.__tailr.state.hush), false);
 });
 
-test('the keyboard alone: into the island, through the list, send, and out', needsChrome, async (t) => {
+test('the keyboard alone: into the island, through the list, send, and out', needsBrowser, async (t) => {
   const p = await review(t);
   const on = () => p.run(() => document.querySelector('[data-tailr]').shadowRoot.activeElement?.className ?? null);
   const open = () => p.in('.batch', 'className').then((c) => / open/.test(c));
@@ -293,7 +298,7 @@ test('the keyboard alone: into the island, through the list, send, and out', nee
   await p.gone('.batch.open');
 });
 
-test('versions: reach for one, keep one, and it is still kept after a reload', needsChrome, async (t) => {
+test('versions: reach for one, keep one, and it is still kept after a reload', needsBrowser, async (t) => {
   const p = await review(t);
   await p.comment('#card', 'Three ways');
   await p.run(() => { window.__tailr.state.marks[0].variations = 3; });
@@ -319,7 +324,7 @@ test('versions: reach for one, keep one, and it is still kept after a reload', n
   assert.ok(await p.in('.vtab.on'));
 });
 
-test('a slider dragged on the page', needsChrome, async (t) => {
+test('a slider dragged on the page', needsBrowser, async (t) => {
   const p = await review(t);
   await p.comment('#card', 'How round?');
   await p.clickOn('.batch .row', { tailr: true });
@@ -350,7 +355,7 @@ async function call(s, ...args) {
   }
 }
 
-test('the stream drops and comes back, with the marks and the run as they are', needsChrome, async (t) => {
+test('the stream drops and comes back, with the marks and the run as they are', needsBrowser, async (t) => {
   const p = await review(t);
   await p.comment('#card', 'One');
   await p.clickOn('.batch .row', { tailr: true });
@@ -384,7 +389,7 @@ const LOOK = () => {
   });
 };
 
-test('the page’s own CSS does not reach the overlay, and it does not reach the page', needsChrome, async (t) => {
+test('the page’s own CSS does not reach the overlay, and it does not reach the page', needsBrowser, async (t) => {
   const looks = [];
   for (const path of ['/', '/hostile']) {
     const p = await review(t, path);
@@ -407,7 +412,7 @@ test('the page’s own CSS does not reach the overlay, and it does not reach the
   assert.deepEqual(looks[1], looks[0]);
 });
 
-test('a page whose policy allows only its own scripts', needsChrome, async (t) => {
+test('a page whose policy allows only its own scripts', needsBrowser, async (t) => {
   const p = await review(t, '/csp');
   await p.comment('#card', 'Still works');
   await p.clickOn('.batch .row', { tailr: true });
@@ -415,7 +420,7 @@ test('a page whose policy allows only its own scripts', needsChrome, async (t) =
   assert.equal(p.s.state.batch.marks[0].comment, 'Still works');
 });
 
-test('a web component is marked as the thing it is on the page', needsChrome, async (t) => {
+test('a web component is marked as the thing it is on the page', needsBrowser, async (t) => {
   const p = await review(t, '/shadow');
   await p.comment('#host', 'Rounder');
   assert.deepEqual((await p.marks()).map((m) => [m.selector, m.address]), [['#host', 'x-card']]);
@@ -432,7 +437,7 @@ test('a web component is marked as the thing it is on the page', needsChrome, as
   assert.equal(await p.run(() => document.querySelector('#host').shadowRoot.querySelector('#field').value), 'r');
 });
 
-test('a modal dialog can be marked up, and gives the overlay back when it closes', needsChrome, async (t) => {
+test('a modal dialog can be marked up, and gives the overlay back when it closes', needsBrowser, async (t) => {
   const p = await review(t, '/dialog');
   await p.run(() => document.querySelector('#dlg').showModal());
   await p.until('the overlay to climb into it', () => document.querySelector('#dlg [data-tailr]')?.matches(':popover-open'));
@@ -458,7 +463,7 @@ test('a modal dialog can be marked up, and gives the overlay back when it closes
   });
 });
 
-test('zoomed and right-to-left pages', needsChrome, async (t) => {
+test('zoomed and right-to-left pages', needsBrowser, async (t) => {
   for (const path of ['/zoom', '/rtl']) {
     const p = await review(t, path);
     await p.comment('#title', 'Here');
@@ -470,7 +475,7 @@ test('zoomed and right-to-left pages', needsChrome, async (t) => {
   }
 });
 
-test('a row in the list scrolls a long way to its mark, and the note opens where that is', needsChrome, async (t) => {
+test('a row in the list scrolls a long way to its mark, and the note opens where that is', needsBrowser, async (t) => {
   const p = await review(t, '/far');
   await p.run(() => scrollTo(0, document.documentElement.scrollHeight));
   await p.frame();
@@ -485,7 +490,7 @@ test('a row in the list scrolls a long way to its mark, and the note opens where
   near(note.y, el.y + el.h + 8, 'under the element');
 });
 
-test('the island is dragged to a corner and stays there', needsChrome, async (t) => {
+test('the island is dragged to a corner and stays there', needsBrowser, async (t) => {
   const p = await review(t);
   await p.comment('#card', 'One');
   await p.still();
@@ -500,7 +505,7 @@ test('the island is dragged to a corner and stays there', needsChrome, async (t)
   assert.ok(await p.in('.island.c-tl'));
 });
 
-test('ending the session takes everything of Tailr’s off the page', needsChrome, async (t) => {
+test('ending the session takes everything of Tailr’s off the page', needsBrowser, async (t) => {
   const p = await review(t);
   await p.comment('#card', 'One');
   await p.open();
@@ -516,7 +521,7 @@ test('ending the session takes everything of Tailr’s off the page', needsChrom
     [...document.documentElement.attributes].filter((a) => /tailr/.test(a.name)).length]), [0, 'undefined', 0, 0]);
 });
 
-test('a batch taken back can be sent again', needsChrome, async (t) => {
+test('a batch taken back can be sent again', needsBrowser, async (t) => {
   const p = await review(t);
   await p.comment('#card', 'One');
   await p.clickOn('.batch .row', { tailr: true });
@@ -534,7 +539,7 @@ test('a batch taken back can be sent again', needsChrome, async (t) => {
   assert.equal(p.s.state.run.phase, 'working');
 });
 
-test('a press that slips off the island does not leave it on the pointer', needsChrome, async (t) => {
+test('a press that slips off the island does not leave it on the pointer', needsBrowser, async (t) => {
   const p = await review(t);
   await p.still();
   const b = await p.box('.batch', true);
@@ -550,7 +555,7 @@ test('a press that slips off the island does not leave it on the pointer', needs
   assert.equal(await p.in('.island.dragging'), null);
 });
 
-test('a page whose policy refuses inline styles', needsChrome, async (t) => {
+test('a page whose policy refuses inline styles', needsBrowser, async (t) => {
   const p = await review(t, '/strict');
   await p.comment('#title', 'Still looks right');
   assert.deepEqual(await p.run(() => {
@@ -571,7 +576,7 @@ test('a page whose policy refuses inline styles', needsChrome, async (t) => {
   near(line.w, words.w, 'and is as long as they are');
 });
 
-test('a walk holds until the pointer moves, and a click marks where it went', needsChrome, async (t) => {
+test('a walk holds until the pointer moves, and a click marks where it went', needsBrowser, async (t) => {
   const p = await review(t);
   await p.press('Alt'); await p.press('Alt');
   const title = await p.box('#title');
@@ -593,11 +598,12 @@ test('a walk holds until the pointer moves, and a click marks where it went', ne
   await p.until('the outline to follow the pointer again', () => window.__tailr.state.hover.id === 'title');
 });
 
-test('edited text gets its own styles back where the policy refuses inline ones', needsChrome, async (t) => {
+test('edited text gets its own styles back where the policy refuses inline ones', needsBrowser, async (t) => {
   const p = await review(t, '/strict');
   const now = () => p.run(() => { const e = document.querySelector('#title'); return [e.style.cssText, e.getAttribute('style')]; });
   const before = await now();
-  assert.ok(before[1], 'it has a style attribute, which the policy keeps from applying');
+  // Firefox keeps a refused style attribute to itself.
+  if (process.env.ENGINE !== 'firefox') assert.ok(before[1], 'it has a style attribute, which the policy keeps from applying');
   const b = await p.box('#title');
   await p.keyDown('Alt');
   await p.move(b.x + 10, b.cy);
@@ -608,7 +614,7 @@ test('edited text gets its own styles back where the policy refuses inline ones'
   assert.deepEqual(await now(), before);
 });
 
-test('a header that becomes fixed takes its mark with it', needsChrome, async (t) => {
+test('a header that becomes fixed takes its mark with it', needsBrowser, async (t) => {
   const p = await review(t, '/late');
   await p.comment('#cta2', 'Shorter');
   const layer = () => p.run(() => document.querySelector('[data-tailr]').shadowRoot.querySelector('.mark').parentNode.className.split(' ')[0]);
@@ -625,7 +631,7 @@ test('a header that becomes fixed takes its mark with it', needsChrome, async (t
 for (const [how, set] of [
   ['set in part', () => { const s = document.querySelector('#title').style; s.outlineStyle = 'dotted'; s.outlineColor = 'red'; }],
   ['set by a variable', () => { const s = document.querySelector('#title').style; s.setProperty('--ring', 'dotted 2px red'); s.outline = 'var(--ring)'; }],
-]) test(`an outline ${how} survives a text edit where the policy refuses inline styles`, needsChrome, async (t) => {
+]) test(`an outline ${how} survives a text edit where the policy refuses inline styles`, needsBrowser, async (t) => {
   const p = await review(t, '/strict');
   const now = () => p.run(() => { const c = getComputedStyle(document.querySelector('#title')); return [c.outlineStyle, c.outlineColor]; });
   await p.run(set);
