@@ -3,6 +3,8 @@
    review URL down, whatever the dev server does. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { startTailr, startUpstream } from './helpers.js';
 
 const html = (body) => (req, res) => {
@@ -372,4 +374,38 @@ test('the served overlay bundle carries the bridge with it', async (t) => {
   const bundle = await (await fetch(s.base + '/__tailr/overlay.js')).text();
   assert.match(bundle, /window\.__tailr/, 'the overlay');
   assert.match(bundle, /__tailr\/batch|API \+ 'batch'/, 'and the transport appended to it');
+});
+
+const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15';
+const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+test('WebKit is sent an https dev server’s headers written for http, and no other browser is', async (t) => {
+  const sent = {
+    'content-security-policy': "default-src 'self'; upgrade-insecure-requests; img-src *",
+    'set-cookie': ['a=Secure; Path=/; Secure; HttpOnly', 'b=2; SameSite=None; Secure; Partitioned; Max-Age=9', '__Host-c=3; Path=/; Secure; SameSite=Lax']
+  };
+  const cookies = [];
+  const handler = (req, res) => {
+    cookies.push(req.headers.cookie);
+    const page = Buffer.from('<html><head></head><body>hi</body></html>');
+    res.writeHead(200, { 'content-type': req.url === '/a.css' ? 'text/css' : 'text/html', ...sent,
+      ...(req.url === '/gzip' && { 'content-encoding': 'gzip' }) });
+    res.end(req.url === '/gzip' ? gzipSync(page) : page);
+  };
+  const [tls, plain] = [await startUpstream(handler, { secure: true }), await startUpstream(handler)];
+  const [s, h] = [await startTailr(tls.url), await startTailr(plain.url)];
+  t.after(async () => { for (const x of [s, h, tls, plain]) await x.close(); });
+
+  const ask = (base, path, agent) => new Promise((resolve, reject) => {
+    http.get(base + path, { headers: { 'user-agent': agent, cookie: 'a=1; tailr__Host-c=3' } }, (res) => {
+      res.resume().on('end', () => resolve([res.headers['content-security-policy'], res.headers['set-cookie']]));
+    }).on('error', reject);
+  });
+  for (const path of ['/', '/gzip', '/a.css']) {
+    assert.deepEqual(await ask(s.base, path, SAFARI), ["default-src 'self';; img-src *",
+      ['a=Secure; Path=/; HttpOnly', 'b=2; Max-Age=9', 'tailr__Host-c=3; Path=/; SameSite=Lax']], path);
+    assert.equal(cookies.pop(), 'a=1; __Host-c=3', 'the app gets its cookie back under its own name');
+    for (const [base, agent] of [[s.base, CHROME], [h.base, SAFARI]]) {
+      assert.deepEqual(await ask(base, path, agent), Object.values(sent), `${path} as it was sent`);
+    }
+  }
 });

@@ -54,16 +54,24 @@ function attachHost() {
    already come back zoomed, so every position written from them would be
    scaled a second time. Cancelling what the host inherits puts it back in
    the pixels the page is measured in. Browser zoom is not CSS zoom: it
-   scales both sides alike and reads as 1 here. `currentCSSZoom` is missing
-   where zoom is not standardized, and then this leaves the host alone. */
+   scales both sides alike and reads as 1 here. */
 var inherited = 1;
 function unzoom() {
-  var p = host.parentElement;
-  var z = p && p.currentCSSZoom;
-  if (typeof z !== 'number' || !(z > 0)) z = 1;
+  var z = zoomOf(host.parentElement);
   if (z === inherited) return;
   inherited = z;
   host.style.setProperty('zoom', z === 1 ? '' : String(1 / z), 'important');   // as the reset is
+}
+
+/* WebKit measures a page with its zoom in it, as the others do, and has no
+   `currentCSSZoom` to ask. A browser from before rects had it measures an
+   element as it is laid out, and there is nothing to cancel. */
+function zoomOf(el) {
+  if (!el) return 1;
+  if (el.currentCSSZoom) return el.currentCSSZoom;
+  var z = 1;
+  for (var n = el; n; n = n.parentElement || n.getRootNode().host) z *= Number(getComputedStyle(n).zoom) || 1;
+  return z !== 1 && Math.abs(el.getBoundingClientRect().width - el.offsetWidth) < 1 ? 1 : z;
 }
 
 function isOurs(el) { return !el || el === host || host.contains(el) || el.closest && el.closest('[data-tailr]'); }

@@ -49,6 +49,7 @@
   "devDependencies": {
     "@gcrft123/tailr": "file:.",
     "acorn": "^8.19.2",
-    "jsdom": "^26.1.0"
+    "jsdom": "^26.1.0",
+    "playwright-core": "^1.66.1"
   }
 }

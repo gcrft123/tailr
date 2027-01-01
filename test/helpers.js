@@ -54,13 +54,31 @@ export async function startTailr(target = DEAD, { spawned = false, config, notif
   };
 }
 
+/* Self-signed, for localhost, and made for these tests: it guards nothing. */
+const LOCAL = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAp98RFe+s3yCF0MG
+YlC0BUfhjLCZ0/gGoYayJOycZWWhRANCAATYXEnLJnASl2+oQ/P6dXBgOWGLmlzy
+wLFcfAni7nTt0WQqHvaun+NM/Zgj0FrrLMpwXD0YmOvWNw3SX8GMlP81
+-----END PRIVATE KEY-----
+-----BEGIN CERTIFICATE-----
+MIIBfzCCASWgAwIBAgIUees72MOvTots62vXdHowFXFBWyQwCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI3MDEwMTAwMTc0MFoYDzIxMjYxMjA4
+MDAxNzQwWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAATYXEnLJnASl2+oQ/P6dXBgOWGLmlzywLFcfAni7nTt0WQqHvaun+NM
+/Zgj0FrrLMpwXD0YmOvWNw3SX8GMlP81o1MwUTAdBgNVHQ4EFgQUvleVJrrxSvSH
+2e0Lzx2ZSxCA9P8wHwYDVR0jBBgwFoAUvleVJrrxSvSH2e0Lzx2ZSxCA9P8wDwYD
+VR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiAPl8ezvzG51sTfOV+sXQcL
+sfNgfAztRPjuwCv+L7LN/AIhANt2dyZOxsF4/ee4aHCaXepRgGDozrxfciWvl7zM
+DCMK
+-----END CERTIFICATE-----`;
+
 /** A stand-in dev server, so the proxy has something real to sit in front of. */
-export async function startUpstream(handler) {
-  const { createServer: httpServer } = await import('node:http');
-  const server = httpServer(handler);
+export async function startUpstream(handler, { secure = false } = {}) {
+  const { createServer: serve } = await import(secure ? 'node:https' : 'node:http');
+  const server = serve(secure ? { key: LOCAL, cert: LOCAL } : {}, handler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `${secure ? 'https' : 'http'}://127.0.0.1:${server.address().port}`,
     async close() {
       server.closeAllConnections?.();
       await new Promise((resolve) => server.close(resolve));

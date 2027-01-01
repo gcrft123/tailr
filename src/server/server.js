@@ -424,7 +424,8 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     const headers = [];
     for (let i = 0; i < raw.length; i += 2) {
       const name = raw[i].toLowerCase();
-      if (name !== 'host' && name !== 'accept-encoding') headers.push(raw[i], raw[i + 1]);
+      if (name === 'host' || name === 'accept-encoding') continue;
+      headers.push(raw[i], secure && name === 'cookie' ? ownNames(raw[i + 1]) : raw[i + 1]);
     }
     // ask for plain text so HTML can be rewritten without decompressing
     headers.push('Host', upstream.host, 'Accept-Encoding', 'identity');
@@ -443,12 +444,13 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
       const type = header(ur.rawHeaders, 'content-type');
       const encoding = header(ur.rawHeaders, 'content-encoding').trim().toLowerCase();
       const status = ur.statusCode || 502;
+      const sent = secure && isWebKit(raw) ? overHttp(ur.rawHeaders) : ur.rawHeaders;
       // Only HTML gets rewritten, and only a response that has a body. A HEAD,
       // a 204 or a 304 handed a script tag would be a body where none may be.
       const bodyless = req.method === 'HEAD' || status === 204 || status === 304 || status < 200;
       // Everything else is somebody else's bytes.
       if (!type.includes('text/html') || bodyless) {
-        res.writeHead(status, ur.rawHeaders);
+        res.writeHead(status, sent);
         return ur.pipe(res);
       }
       /* A dev server that streams its HTML — a framework flushing the shell
@@ -459,7 +461,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
          same way, held only until the tag is in, and keeps a length. */
       if (encoding === '' || encoding === 'identity') {
         const length = header(ur.rawHeaders, 'content-length');
-        return relay(ur, res, status, injector(), length === '' ? -1 : Number(length));
+        return relay(ur, res, status, sent, injector(), length === '' ? -1 : Number(length));
       }
       const chunks = [];
       ur.on('data', (c) => chunks.push(c));
@@ -469,7 +471,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
         // An encoding this process cannot undo is passed through whole: a page
         // without the overlay beats a page decoded into nonsense.
         if (plain === null) {
-          res.writeHead(status, ur.rawHeaders);
+          res.writeHead(status, sent);
           return res.end(raw);
         }
         const html = inject(plain);
@@ -477,7 +479,7 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
         // goes with it. A fresh content-length left beside the upstream's
         // `transfer-encoding: chunked` is a response strict clients refuse,
         // and the body no longer arrives in whatever encoding it named.
-        const headers = without(ur.rawHeaders, ['transfer-encoding', 'content-length', 'content-encoding']);
+        const headers = without(sent, ['transfer-encoding', 'content-length', 'content-encoding']);
         headers.push('Content-Length', String(html.length));
         res.writeHead(status, headers);
         res.end(html);
@@ -578,8 +580,8 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
      one is held until the injector has decided — on nearly every page that
      is the first chunk, which has </head> in it — and then goes out with a
      length that counts the tag. */
-  function relay(ur, res, status, feed, length) {
-    const headers = without(ur.rawHeaders, ['transfer-encoding', 'content-length']);
+  function relay(ur, res, status, sent, feed, length) {
+    const headers = without(sent, ['transfer-encoding', 'content-length']);
     let held = null;
     if (length < 0) res.writeHead(status, headers);
     else held = [];
@@ -633,8 +635,8 @@ export function createServer({ target, onReady, onExit, spawned = false, config 
     const relay = () => {
       const lines = [`${req.method} ${req.url} HTTP/1.1`];
       for (let i = 0; i < req.rawHeaders.length; i += 2) {
-        const k = req.rawHeaders[i];
-        lines.push(`${k}: ${k.toLowerCase() === 'host' ? upstream.host : req.rawHeaders[i + 1]}`);
+        const k = req.rawHeaders[i], name = k.toLowerCase(), v = req.rawHeaders[i + 1];
+        lines.push(`${k}: ${name === 'host' ? upstream.host : secure && name === 'cookie' ? ownNames(v) : v}`);
       }
       up.write(lines.join('\r\n') + '\r\n\r\n');
       if (head && head.length) up.write(head);
@@ -712,4 +714,26 @@ function without(raw, names) {
   }
   return out;
 }
+
+/* An https dev server writes its headers for an https page, and the reviewer's
+   is on http://localhost. Chromium and Firefox count that as secure. WebKit
+   does not: it drops every Secure cookie, and obeying
+   upgrade-insecure-requests it asks Tailr for the page's assets, and for the
+   overlay, over an https that is not there. So it, and only it, is sent them
+   written for http. SameSite=None and the __Host- and __Secure- names are
+   refused without Secure, so the one goes and the others are kept under a
+   name the browser takes, until they are on their way back. */
+const isWebKit = (raw) => /AppleWebKit\/(?!.*Chrom(e|ium)\/)/.test(header(raw, 'user-agent'));
+function overHttp(raw) {
+  return raw.map((v, i) => {
+    const name = i % 2 ? raw[i - 1].toLowerCase() : '';
+    if (name === 'set-cookie') {
+      return v.replace(/;\s*(?:secure|partitioned|samesite\s*=\s*none)\s*(?=;|$)/gi, '')
+        .replace(/^\s*(?=__(?:host|secure)-)/i, 'tailr');
+    }
+    if (name === 'content-security-policy') return v.replace(/(^|[;,])\s*upgrade-insecure-requests\s*(?=[;,]|$)/gi, '$1');
+    return v;
+  });
+}
+const ownNames = (cookie) => cookie.replace(/(^|;\s*)tailr(?=__(?:host|secure)-)/gi, '$1');
 function escapeHtml(s) { return String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c])); }

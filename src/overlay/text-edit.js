@@ -139,6 +139,11 @@ function editText(el, existing) {
       closeTextEdit(false);
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); closeTextEdit(true); }
+    // A button takes Space as a press of itself, and the space is lost.
+    if (e.key === ' ' && !e.isComposing && el.closest('button, summary')) {
+      e.preventDefault();
+      document.execCommand('insertText', false, ' ');
+    }
   }
   el.addEventListener('blur', onBlur);
   el.addEventListener('keydown', onKey);
@@ -164,8 +169,34 @@ function placeTextBar(bar, r) {
 function unstyle(te) {
   te.priorRules.forEach(function (x) { te.el.style.removeProperty(x[0]); });
   te.priorRules.forEach(function (x) { if (x[1]) te.el.style.setProperty(x[0], x[1], x[2]); });
+  // Read first. Chromium and WebKit write the attribute when it is asked for,
+  // and removing one they have yet to write leaves an empty one.
+  var now = te.el.getAttribute('style');
   if (te.priorStyle === null) te.el.removeAttribute('style');
-  else if (te.el.getAttribute('style') !== te.priorStyle) te.el.setAttribute('style', te.priorStyle);
+  else if (now !== te.priorStyle) te.el.setAttribute('style', te.priorStyle);
+}
+
+/* A browser writes some of the spaces typed into a page as non-breaking ones,
+   and leaves them so. The ones the text already had are before or after what
+   was changed, or still between the same two letters; the rest were typed, and
+   are ordinary spaces. */
+function plainSpaces(el, was) {
+  var all = el.textContent, at = 0, head = 0, tail = 0;
+  if (all.indexOf('\u00a0') < 0) return;
+  var most = Math.min(all.length, was.length);
+  while (head < most && all[head] === was[head]) head++;
+  while (tail < most - head && all[all.length - 1 - tail] === was[was.length - 1 - tail]) tail++;
+  var plain = all.replace(/\u00a0/g, function (c, i) {
+    var had = i < head || i >= all.length - tail ||
+      i > 0 && i + 1 < all.length && was.indexOf(all.slice(i - 1, i + 2)) >= 0;
+    return had ? c : ' ';
+  });
+  var texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n;
+  while ((n = texts.nextNode())) {
+    var now = plain.substr(at, n.data.length);
+    at += n.data.length;
+    if (n.data !== now) n.data = now;
+  }
 }
 
 /** Finish an inline text edit. `keep` false abandons the session without
@@ -191,6 +222,7 @@ function closeTextEdit(keep) {
     else { m.after = te.start; m.snippet = snippetOf(el); save(); renderMarks(); renderIsland(); }
     return;
   }
+  plainSpaces(el, m.before);
   m.after = el.textContent;
   // Done pressed on a string that never changed: the mark goes, and says so.
   if (m.after === m.before) { if (te.fresh) discard(m); else removeMark(m.id); }

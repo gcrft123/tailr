@@ -28,3 +28,20 @@ jobs:
         run: node -e "const p=require('./package.json');if(p.dependencies&&Object.keys(p.dependencies).length)throw new Error('Tailr has taken on a runtime dependency')"
       - run: npm ci
       - run: npm test
+
+  # The matrix runs the overlay in the Chrome its runners come with. This is the
+  # same tests in the other two engines, which do not depend on the Node version.
+  browsers:
+    runs-on: ubuntu-latest
+    name: webkit and firefox
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps webkit firefox
+      - run: node --test test/overlay-webkit.test.js test/overlay-firefox.test.js
+        env:
+          BROWSERS: required
