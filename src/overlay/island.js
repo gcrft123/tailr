@@ -347,9 +347,13 @@ function reveal(el, then) {
     done = true;
     clearTimeout(timer);
     removeEventListener('scrollend', go, true);
+    removeEventListener('scroll', moving, true);
     then();
   }
+  // A long page takes Chromium a second and a half to cross.
+  function moving() { clearTimeout(timer); timer = setTimeout(go, 200); }
   addEventListener('scrollend', go, true);
+  addEventListener('scroll', moving, true);
   // A browser without scrollend, or a scroll that had nowhere to go.
   timer = setTimeout(go, 700);
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });

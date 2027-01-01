@@ -43,7 +43,8 @@ const PAGES = {
       this.shadowRoot.addEventListener('click', () => { window.hostClicks = (window.hostClicks || 0) + 1; }); } });</script>`],
   '/dialog': [`${CONTENT}<dialog id="dlg" style="transform:translate(10px,10px)"><h2 id="ask">Delete it?</h2><button id="yes">Yes</button></dialog>`],
   '/zoom': [CONTENT, '<style>html{zoom:1.5}</style>'],
-  '/rtl': [CONTENT, '<script>document.documentElement.dir = "rtl"</script>']
+  '/rtl': [CONTENT, '<script>document.documentElement.dir = "rtl"</script>'],
+  '/far': ['<div style="height:5000px"></div><h2 id="far" style="margin:0;height:30px">Terms</h2><div style="height:600px"></div>']
 };
 
 let chrome, upstream;
@@ -395,6 +396,21 @@ test('zoomed and right-to-left pages', needsChrome, async (t) => {
     near(isle.h, 38, 'the island keeps its size on ' + path);
     near(isle.x + isle.w, 980, 'and its corner');
   }
+});
+
+test('a row in the list scrolls a long way to its mark, and the note opens where that is', needsChrome, async (t) => {
+  const p = await review(t, '/far');
+  await p.run(() => scrollTo(0, document.documentElement.scrollHeight));
+  await p.frame();
+  await p.comment('#far', 'Here');
+  await p.run(() => scrollTo(0, 0));
+  await p.frame();
+  await p.open();
+  await p.clickOn('.li', { tailr: true });
+  await p.shows('.composer');
+  await p.still();
+  const [el, note] = [await p.box('#far'), await p.box('.composer', true)];
+  near(note.y, el.y + el.h + 8, 'under the element');
 });
 
 test('the island is dragged to a corner and stays there', needsChrome, async (t) => {
