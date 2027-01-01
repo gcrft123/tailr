@@ -13,6 +13,34 @@ go out either. See [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
 
+Tailr was run end to end in WebKit (Safari's engine) and in Firefox. Testing it in those engines turned up the bugs fixed here, some of them in every browser.
+
+### Changed
+
+[9871a10] — The overlay's browser tests also run in WebKit and Firefox through `playwright-core` (a new dev dependency), with a separate job in CI, and they're skipped on Node 18 or on machines without those browsers.
+
+### Fixed
+
+[bf365ca] — In Safari, an app served over HTTPS keeps its login through Tailr's `http://localhost` address, even though Safari treats it as insecure and used to drop the app's `Secure` cookies.
+
+[bf365ca] — In Safari, an HTTPS app whose content security policy is sent as a header with `upgrade-insecure-requests` loads its styles and scripts, and the overlay; they used to be requested over HTTPS, which Tailr doesn't serve.
+
+[3e8d279] — In Safari, outlines, notes and the island are the right size and in the right place on pages that use CSS `zoom`.
+
+[c88238f] — Pressing Escape in a note or in the island no longer also closes the app's `<dialog>`.
+
+[efbf273] — A note opened from the list is placed under its element after a long scroll. In Chrome it used to open before the scroll had finished.
+
+[028519d] — Typing Space while editing a button's text inserts a space instead of pressing the button.
+
+[ed3edf7] — Spaces typed in a text edit reach the agent as ordinary spaces instead of non-breaking ones, while non-breaking spaces already in the text are kept.
+
+[0a1e39b] — Tab reaches the island when marks are staged or a run is open, so Send, Cancel, Reload and Re-send work from the keyboard; with nothing staged, it isn't a tab stop.
+
+[0a1e39b] — Keyboard focus stays in the island when the row or button it was on is removed, and returns there when a note opened from the list closes.
+
+[c8fdb4f] — In Safari, a text edit no longer leaves an empty `style` attribute on the element.
+
 ## [1.6.1] — 2026-12-31
 
 The overlay was one file of about 4,000 lines, and every part of it could read and change every other part's variables. It's now 18 files, each covering one job, with a test that fails when two of them collide.
