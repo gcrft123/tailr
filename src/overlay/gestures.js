@@ -112,6 +112,9 @@ function onKeyDown(e) {
   // exception: it answers Escape by putting the text back, and one press
   // should not also drop the mode the reviewer was editing from.
   if (e.key === 'Escape' && !(into && into.closest('[data-tailr-editing]'))) {
+    // Pressed in Tailr and answered there, it does not also close the
+    // application's <dialog> around it.
+    if (isOurs(e.target) && (composer || S.ending === 'confirm' || S.latched || S.expanded)) e.preventDefault();
     if (quoteChip) hideQuoteChip();
     else if (composer) {
       if (composer.editing) composer.mark.comment = composer.original;

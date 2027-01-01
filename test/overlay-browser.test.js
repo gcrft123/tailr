@@ -369,7 +369,16 @@ test('a modal dialog can be marked up, and gives the overlay back when it closes
   const [el, ring] = [await p.box('#ask'), await p.box('.mark', true)];
   near(ring.x, el.x, 'on its element, though the dialog is transformed');
   near(ring.y, el.y, 'in both directions');
-  await p.run(() => document.querySelector('#dlg').close());
+
+  await p.keyDown('Alt');
+  await p.clickOn('#yes');
+  await p.keyUp('Alt');
+  await p.until('the note to take the caret', () => document.querySelector('[data-tailr]').shadowRoot.activeElement?.tagName === 'TEXTAREA');
+  await p.press('Escape');
+  await p.gone('.composer');
+  assert.equal(await p.run(() => document.querySelector('#dlg').open), true, 'Escape in the note is for the note');
+  await p.press('Escape');
+  await p.until('the dialog to close on the next one', () => !document.querySelector('#dlg').open);
   await p.until('it to come back out', () => {
     const h = document.querySelector('[data-tailr]');
     return h.parentNode === document.documentElement && !h.hasAttribute('popover');
