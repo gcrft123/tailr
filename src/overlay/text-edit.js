@@ -169,8 +169,11 @@ function placeTextBar(bar, r) {
 function unstyle(te) {
   te.priorRules.forEach(function (x) { te.el.style.removeProperty(x[0]); });
   te.priorRules.forEach(function (x) { if (x[1]) te.el.style.setProperty(x[0], x[1], x[2]); });
+  // Read first. Chromium and WebKit write the attribute when it is asked for,
+  // and removing one they have yet to write leaves an empty one.
+  var now = te.el.getAttribute('style');
   if (te.priorStyle === null) te.el.removeAttribute('style');
-  else if (te.el.getAttribute('style') !== te.priorStyle) te.el.setAttribute('style', te.priorStyle);
+  else if (now !== te.priorStyle) te.el.setAttribute('style', te.priorStyle);
 }
 
 /* A browser writes some of the spaces typed into a page as non-breaking ones,

@@ -614,6 +614,19 @@ test('edited text gets its own styles back where the policy refuses inline ones'
   assert.deepEqual(await now(), before);
 });
 
+test('a text edit leaves no style attribute where there was none', needsBrowser, async (t) => {
+  const p = await review(t);
+  assert.equal(await p.run(() => {
+    const e = document.querySelector('#title');
+    e.removeAttribute('style');
+    const r = e.getBoundingClientRect();
+    e.dispatchEvent(new MouseEvent('dblclick', { altKey: true, clientX: r.x + 5, clientY: r.y + 5, bubbles: true, cancelable: true }));
+    if (!e.isContentEditable) return 'not being edited';
+    e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    return e.getAttribute('style');
+  }), null);
+});
+
 test('a header that becomes fixed takes its mark with it', needsBrowser, async (t) => {
   const p = await review(t, '/late');
   await p.comment('#cta2', 'Shorter');
