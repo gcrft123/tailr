@@ -173,6 +173,29 @@ function unstyle(te) {
   else if (te.el.getAttribute('style') !== te.priorStyle) te.el.setAttribute('style', te.priorStyle);
 }
 
+/* A browser writes some of the spaces typed into a page as non-breaking ones,
+   and leaves them so. The ones the text already had are before or after what
+   was changed, or still between the same two letters; the rest were typed, and
+   are ordinary spaces. */
+function plainSpaces(el, was) {
+  var all = el.textContent, at = 0, head = 0, tail = 0;
+  if (all.indexOf('\u00a0') < 0) return;
+  var most = Math.min(all.length, was.length);
+  while (head < most && all[head] === was[head]) head++;
+  while (tail < most - head && all[all.length - 1 - tail] === was[was.length - 1 - tail]) tail++;
+  var plain = all.replace(/\u00a0/g, function (c, i) {
+    var had = i < head || i >= all.length - tail ||
+      i > 0 && i + 1 < all.length && was.indexOf(all.slice(i - 1, i + 2)) >= 0;
+    return had ? c : ' ';
+  });
+  var texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n;
+  while ((n = texts.nextNode())) {
+    var now = plain.substr(at, n.data.length);
+    at += n.data.length;
+    if (n.data !== now) n.data = now;
+  }
+}
+
 /** Finish an inline text edit. `keep` false abandons the session without
     writing a new after — Delete uses dropTextEdit to revert the original. */
 function closeTextEdit(keep) {
@@ -196,6 +219,7 @@ function closeTextEdit(keep) {
     else { m.after = te.start; m.snippet = snippetOf(el); save(); renderMarks(); renderIsland(); }
     return;
   }
+  plainSpaces(el, m.before);
   m.after = el.textContent;
   // Done pressed on a string that never changed: the mark goes, and says so.
   if (m.after === m.before) { if (te.fresh) discard(m); else removeMark(m.id); }

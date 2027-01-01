@@ -200,6 +200,26 @@ test('double-click edits the text on the page itself', needsChrome, async (t) =>
   assert.deepEqual(await p.marks(), []);
 });
 
+test('spaces typed into the page’s text are spaces', needsChrome, async (t) => {
+  const p = await review(t);
+  const edit = async (sel, ...keys) => {
+    await p.keyDown('Alt');
+    await p.clickOn(sel, { count: 2 });
+    await p.keyUp('Alt');
+    await p.until('the caret', () => !!document.querySelector('[data-tailr-editing]'));
+    for (const k of keys) await p.press(k);
+    await p.press('Enter');
+    return p.run((q) => [window.__tailr.payload().marks.at(-1).after, document.querySelector(q).textContent], sel);
+  };
+  await p.run(() => {
+    document.querySelector('#cta').onclick = () => { window.pressed = true; };
+    document.querySelector('#title').textContent = 'Due 30\u00a0days';
+  });
+  assert.deepEqual(await edit('#cta', 'a', ' ', 'b', ' '), ['a b ', 'a b ']);
+  assert.equal(await p.run(() => window.pressed), undefined, 'and not presses of the button they are in');
+  assert.deepEqual(await edit('#title', 'ArrowRight', ' ', '0', ' '), ['Due 30\u00a0days 0 ', 'Due 30\u00a0days 0 '], 'one the text already had is kept');
+});
+
 test('real keys: latch, walk, mark, hide', needsChrome, async (t) => {
   const p = await review(t);
   await p.press('Alt'); await p.press('Alt');
